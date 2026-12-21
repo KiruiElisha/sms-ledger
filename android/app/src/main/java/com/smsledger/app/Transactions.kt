@@ -4,7 +4,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-/** How an SMS Transaction from sms_ledger.phone reads on screen. */
+/** How a Modem Message from modem.phone reads on screen. */
 object Transactions {
     private val serverTime = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
     private val shown = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault())
@@ -34,13 +34,13 @@ object Transactions {
     fun amountColor(t: JSONObject) = if (isIn(t)) R.color.money_in else R.color.money_out
 
     fun statusColor(t: JSONObject) = when (t.optString("status")) {
-        "Posted", "Linked" -> R.color.money_in
+        "Posted", "Linked", "Matched" -> R.color.money_in
         "Failed", "Unparsed" -> R.color.money_out
-        "Pending", "Parsed" -> R.color.status_warn
+        "Pending", "Parsed", "Unmatched" -> R.color.status_warn
         else -> R.color.muted
     }
 
-    fun needsAttention(t: JSONObject) = t.optString("status") in setOf("Failed", "Unparsed")
+    fun needsAttention(t: JSONObject) = t.optString("status") in setOf("Failed", "Unparsed", "Unmatched")
 
     /** The same payee always gets the same colour. */
     fun avatarColor(title: String): Int = palette[Math.floorMod(title.lowercase().hashCode(), palette.size)]

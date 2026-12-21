@@ -36,13 +36,13 @@ class TransactionSheet(
         view.findViewById<TextView>(R.id.title).text = Transactions.title(t)
         view.findViewById<TextView>(R.id.details).text = Transactions.details(t)
         view.findViewById<TextView>(R.id.message).text = t.optString("message")
-        val error = t.optString("error").takeIf { it.isNotBlank() && it != "null" && t.optString("status") != "Posted" }
+        val error = t.optString("error").takeIf { it.isNotBlank() && it != "null" && t.optString("status") !in setOf("Posted", "Matched") }
         view.findViewById<TextView>(R.id.error).apply {
             visibility = if (error != null) View.VISIBLE else View.GONE
             text = error?.substringBefore("\n\n")
         }
         view.findViewById<View>(R.id.retry).visibility =
-            if (Transactions.needsAttention(t) || t.optString("status") in setOf("Pending", "Parsed")) View.VISIBLE else View.GONE
+            if (Transactions.needsAttention(t) || t.optString("status") in setOf("Pending", "Parsed", "Unmatched")) View.VISIBLE else View.GONE
         view.findViewById<View>(R.id.recategorise).visibility =
             if (t.optInt("is_transfer") == 1 || t.optString("status") == "Linked") View.GONE else View.VISIBLE
     }
