@@ -83,8 +83,8 @@ class SettingsScreen(
                 .setTitle(R.string.find_senders)
                 .setMessage(
                     if (found.isEmpty()) "No message on this phone mentions Ksh or KES."
-                    else "$lines\n\n✓ is read by an SMS Source. For a ✗ sender you want, add its name as a " +
-                        "Sender ID on that SMS Source in ERPNext, then Sync now."
+                    else "$lines\n\n✓ is read by a Modem Source. For a ✗ sender you want, add its name as a " +
+                        "Sender ID on that Modem Source in ERPNext, then Sync now."
                 )
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
@@ -107,7 +107,7 @@ class SettingsScreen(
                     changed()
                     val senders = prefs.senders.joinToString { it.senderId }
                     "Connected as ${cfg.optString("user")}.\nWatching senders: " +
-                        "${senders.ifEmpty { "none - enable an SMS Source in ERPNext" }}\n" +
+                        "${senders.ifEmpty { "none - enable a Modem Source in ERPNext" }}\n" +
                         "First sync reads the last ${prefs.syncDaysBack} days."
                 },
                 onFailure = { "Connection failed: ${it.message ?: it.javaClass.simpleName}" },

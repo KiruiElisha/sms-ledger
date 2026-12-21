@@ -105,6 +105,7 @@ class ActivityScreen(parent: ViewGroup, private val activity: Activity, private 
         private val FILTERS = listOf(
             "All" to null,
             "Needs attention" to "attention",
+            "Matched" to "Matched",
             "Posted" to "Posted",
             "Linked" to "Linked",
             "Ignored" to "Ignored",

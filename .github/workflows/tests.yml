@@ -1,14 +1,14 @@
-name: Parser tests
+name: Parser and bridge tests
 
-# The SMS parsers have no Frappe imports, so they run on plain Python.
-# Posting tests (sms_ledger/tests/test_posting.py) need a bench: run them with
-# bench --site <site> run-tests --app sms_ledger.
+# The SMS parsers and the modem bridge have no Frappe imports, so they run on plain Python.
+# Posting tests (modem/tests/test_posting.py) need a bench: run them with
+# bench --site <site> run-tests --app modem.
 
 on:
   push:
-    paths: ["sms_ledger/**", ".github/workflows/tests.yml"]
+    paths: ["modem/**", "bridge/**", ".github/workflows/tests.yml"]
   pull_request:
-    paths: ["sms_ledger/**", ".github/workflows/tests.yml"]
+    paths: ["modem/**", "bridge/**", ".github/workflows/tests.yml"]
 
 jobs:
   parsers:
@@ -18,4 +18,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m unittest sms_ledger.tests.test_parsers -v
+      - run: python -m unittest modem.tests.test_parsers -v
+      - run: python -m unittest bridge/test_modem_bridge.py -v

@@ -9,7 +9,7 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONObject
 
-/** One SMS Transaction per row: who, when, how much, and what ERPNext made of it. */
+/** One Modem Message per row: who, when, how much, and what ERPNext made of it. */
 class TransactionAdapter(private val onClick: (JSONObject) -> Unit) : RecyclerView.Adapter<TransactionAdapter.Row>() {
 
     val items = mutableListOf<JSONObject>()

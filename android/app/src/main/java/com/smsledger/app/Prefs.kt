@@ -6,7 +6,7 @@ import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One "Sender ID" row from an SMS Source in ERPNext. */
+/** One "Sender ID" row from a Modem Source in ERPNext. */
 data class SenderRule(val senderId: String, val matchType: String) {
     val key: String get() = "$matchType:${normalize(senderId)}"
 
@@ -113,7 +113,7 @@ class Prefs(private val ctx: Context) {
     val deviceId: String
         get() = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
 
-    /** Store the sender list and options returned by sms_ledger.api.get_config. */
+    /** Store the sender list and options returned by modem.api.get_config. */
     fun applyConfig(cfg: JSONObject) {
         serverEnabled = cfg.optInt("enabled", 1) == 1
         syncDaysBack = cfg.optInt("sync_days_back", 30)

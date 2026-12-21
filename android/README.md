@@ -1,13 +1,13 @@
-# SMS Ledger – Android app
+# Modem – Android app
 
-Reads SMS from the senders configured under **SMS Source** in ERPNext and uploads them to
-`sms_ledger.api.ingest`. Nothing else in your inbox is read or sent.
+Reads SMS from the senders configured under **Modem Source** in ERPNext and uploads them to
+`modem.api.ingest`. Nothing else in your inbox is read or sent.
 
 - **Live:** a receiver catches new messages as they arrive and uploads them straight away (queued
   on the phone if offline).
 - **Catch-up:** every 15 minutes (and on *Sync now*) it re-reads the inbox since the last scan, so
   messages that arrived while the phone was off or the app was stopped are not missed. The first sync
-  goes back the number of days set in *SMS Ledger Settings* (default 30).
+  goes back the number of days set in *Modem Settings* (default 30).
 - The sender list is refreshed from ERPNext on every sync, so adding a bank in ERPNext needs no app update.
 
 ## Get the app

@@ -1,0 +1,16 @@
+[Unit]
+Description=Modem bridge: GSM modem SMS to ERPNext
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/modem-bridge/modem_bridge.py run --config /etc/modem-bridge/modem_bridge.ini
+Restart=always
+RestartSec=10
+DynamicUser=yes
+SupplementaryGroups=dialout
+StateDirectory=modem-bridge
+LoadCredential=token:/etc/modem-bridge/token
+
+[Install]
+WantedBy=multi-user.target

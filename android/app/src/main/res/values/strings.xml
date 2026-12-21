@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SMS Ledger</string>
-    <string name="intro">Sends M-PESA and bank SMS alerts to ERPNext. Only messages from the senders set up under SMS Source in ERPNext are read or sent.</string>
+    <string name="app_name">Modem</string>
+    <string name="intro">Sends M-PESA and bank SMS alerts to ERPNext. Only messages from the senders set up under Modem Source in ERPNext are read or sent.</string>
     <string name="connection">ERPNext connection</string>
     <string name="status">Status</string>
     <string name="label_url">ERPNext site URL</string>

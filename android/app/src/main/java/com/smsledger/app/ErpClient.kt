@@ -21,35 +21,35 @@ data class SmsData(val id: String, val sender: String, val body: String, val tim
 
 class ErpClient(private val prefs: Prefs) {
 
-    fun getConfig(): JSONObject = call("GET", "sms_ledger.api.get_config") as? JSONObject ?: JSONObject()
+    fun getConfig(): JSONObject = call("GET", "modem.api.get_config") as? JSONObject ?: JSONObject()
 
     fun ingest(deviceId: String, messages: List<SmsData>): JSONObject {
         val arr = JSONArray()
         messages.forEach { arr.put(it.toJson()) }
         val payload = JSONObject().put("device_id", deviceId).put("messages", arr)
-        return call("POST", "sms_ledger.api.ingest", payload) as? JSONObject ?: JSONObject()
+        return call("POST", "modem.api.ingest", payload) as? JSONObject ?: JSONObject()
     }
 
     fun dashboard(month: String): JSONObject =
-        call("GET", "sms_ledger.phone.dashboard", JSONObject().put("month", month)) as? JSONObject ?: JSONObject()
+        call("GET", "modem.phone.dashboard", JSONObject().put("month", month)) as? JSONObject ?: JSONObject()
 
     fun insights(month: String): JSONObject =
-        call("GET", "sms_ledger.phone.insights", JSONObject().put("month", month)) as? JSONObject ?: JSONObject()
+        call("GET", "modem.phone.insights", JSONObject().put("month", month)) as? JSONObject ?: JSONObject()
 
     fun activity(start: Int, status: String?): JSONArray {
         val args = JSONObject().put("start", start).put("page_length", PAGE)
         if (status != null) args.put("status", status)
-        return call("GET", "sms_ledger.phone.activity", args) as? JSONArray ?: JSONArray()
+        return call("GET", "modem.phone.activity", args) as? JSONArray ?: JSONArray()
     }
 
-    fun accounts(): JSONArray = call("GET", "sms_ledger.phone.accounts") as? JSONArray ?: JSONArray()
+    fun accounts(): JSONArray = call("GET", "modem.phone.accounts") as? JSONArray ?: JSONArray()
 
     fun retry(name: String): JSONObject =
-        call("POST", "sms_ledger.phone.retry", JSONObject().put("name", name)) as? JSONObject ?: JSONObject()
+        call("POST", "modem.phone.retry", JSONObject().put("name", name)) as? JSONObject ?: JSONObject()
 
     fun recategorise(name: String, account: String, remember: Boolean): JSONObject {
         val args = JSONObject().put("name", name).put("account", account).put("remember", if (remember) 1 else 0)
-        return call("POST", "sms_ledger.phone.recategorise", args) as? JSONObject ?: JSONObject()
+        return call("POST", "modem.phone.recategorise", args) as? JSONObject ?: JSONObject()
     }
 
     /** The method's "message": a JSON object or array. GET sends args as the query string. */

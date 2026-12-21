@@ -37,7 +37,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val client = ErpClient(prefs)
             prefs.applyConfig(client.getConfig())
             if (!prefs.serverEnabled) {
-                prefs.lastSyncSummary = "${stamp()} - paused (SMS Ledger is disabled in ERPNext)"
+                prefs.lastSyncSummary = "${stamp()} - paused (Modem is switched off in ERPNext)"
                 return@withContext Result.success()
             }
 

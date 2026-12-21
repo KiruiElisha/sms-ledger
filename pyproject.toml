@@ -1,5 +1,5 @@
 [project]
-name = "sms_ledger"
+name = "modem"
 authors = [
     { name = "Sol", email = "cursor953@gmail.com" }
 ]
