@@ -12,6 +12,7 @@ frappe.ui.form.on("Modem Source", {
 	},
 
 	refresh(frm) {
+		["account", "bank", "bank_account"].forEach((f) => frm.toggle_display(f, !!frappe.boot.versions?.erpnext));
 		if (frm.is_new()) return;
 		frm.add_custom_button(__("Test Message"), () => {
 			const d = new frappe.ui.Dialog({

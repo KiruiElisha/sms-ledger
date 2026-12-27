@@ -60,6 +60,17 @@ TRANSFER_FROM_RE = re.compile(
 )
 RECEIVED_RE = re.compile(r"You\s*have\s*received\s*" + KSH + NUM + r"\s*from\s*(.+?)" + ON_DATE, F)
 RECEIVED_BIZ_RE = re.compile(KSH + NUM + r"\s*received\s*from\s*(.+?)" + ON_DATE, F)
+# Sent to the number of a paybill or till: the date comes first, then the payer (phone before or after the
+# name), and for a paybill the account number the customer typed.
+RECEIVED_TILL_RE = re.compile(
+	r"on\s*\d{1,2}/\d{1,2}/\d{2,4}\s*at\s*\d{1,2}:\d{2}\s*[AP]\.?M\.?\s*"
+	+ KSH
+	+ NUM
+	+ r"\s*received\s*from\s*(.+?)"
+	r"\.?(?:\s*Acc(?:ount|t)?\.?\s*(?:Number|No)\.?\s*:?\s*(\S.*?))?\.?\s*New\s*(?:Utility|Account|Merchant|M-?PESA)\b",
+	F,
+)
+PHONE_FIRST_RE = re.compile(r"^(\+?(?:254|0)[\d*xX]{6,})\s*-?\s*(.+)$")
 PAYBILL_RE = re.compile(KSH + NUM + r"\s*sent\s*to\s*(.+?)\s*for\s*account\s*(.+?)" + ON_DATE, F)
 SENT_RE = re.compile(KSH + NUM + r"\s*sent\s*to\s*(.+?)" + ON_DATE, F)
 PAID_RE = re.compile(KSH + NUM + r"\s*paid\s*to\s*(.+?)" + ON_DATE, F)
@@ -136,6 +147,21 @@ def parse(body: str) -> ParsedTransaction | None:
 	if m := TRANSFER_FROM_RE.search(text):
 		src = clean_name(m.group(2))
 		return build(IN, TRANSFER_IN, m.group(1), counterparty=src, counterparty_bank=detect_bank(src))
+
+	if m := RECEIVED_TILL_RE.search(text):
+		payer = clean_name(m.group(2)) or ""
+		if first := PHONE_FIRST_RE.match(payer):
+			phone, name = first.groups()
+		else:
+			name, phone = split_name_and_number(payer)
+		return build(
+			IN,
+			RECEIVED,
+			m.group(1),
+			counterparty=clean_name(name),
+			counterparty_phone=phone,
+			counterparty_account=clean_name(m.group(3)),
+		)
 
 	if m := (RECEIVED_RE.search(text) or RECEIVED_BIZ_RE.search(text)):
 		name, number = split_name_and_number(m.group(2))

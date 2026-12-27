@@ -4,6 +4,17 @@ DEVICE_ROLE = "Modem Device"
 OLD_DEVICE_ROLE = "SMS Ledger Device"
 
 
+USER_ROLE = "Modem User"
+
+
+def ensure_user_role():
+	"""Staff who ask for payments and watch them arrive, on sites without ERPNext's accounts roles."""
+	if not frappe.db.exists("Role", USER_ROLE):
+		frappe.get_doc({"doctype": "Role", "role_name": USER_ROLE, "desk_access": 1}).insert(
+			ignore_permissions=True
+		)
+
+
 def ensure_role():
 	if not frappe.db.exists("Role", DEVICE_ROLE):
 		frappe.get_doc(
@@ -33,14 +44,21 @@ def give_old_devices_the_role():
 
 def after_install():
 	ensure_role()
+	ensure_user_role()
 	from modem.migrate import import_from_sms_ledger
 
 	if not import_from_sms_ledger():
 		create_default_sources()
+	# after the import, which leaves settings alone once there are any
+	from modem import site
+
+	if site.has_erpnext():
+		frappe.db.set_single_value("Modem Settings", "post_to_accounts", 1)
 
 
 def after_migrate():
 	ensure_role()
+	ensure_user_role()
 	give_old_devices_the_role()
 
 

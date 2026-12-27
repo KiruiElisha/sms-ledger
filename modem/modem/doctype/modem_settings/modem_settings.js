@@ -3,8 +3,11 @@
 
 frappe.ui.form.on("Modem Settings", {
 	refresh(frm) {
-		frm.add_custom_button(__("Open Modem"), () => frappe.set_route("modem"));
-		if (frm.doc.record_bank_transactions) {
+		// without ERPNext there are no accounts to record in
+		frm.toggle_display("post_to_accounts", !!frappe.boot.versions?.erpnext);
+		frm.toggle_display("books_section", !!frappe.boot.versions?.erpnext);
+		frm.add_custom_button(__("Open Modem"), () => frappe.set_route("modem-money"));
+		if (frm.doc.post_to_accounts && frm.doc.record_bank_transactions) {
 			frm.add_custom_button(__("Record Past Messages"), () => {
 				frappe.prompt(
 					{

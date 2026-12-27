@@ -6,7 +6,7 @@ import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One "Sender ID" row from a Modem Source in ERPNext. */
+/** One "Sender ID" row from a Modem Source in your site. */
 data class SenderRule(val senderId: String, val matchType: String) {
     val key: String get() = "$matchType:${normalize(senderId)}"
 
@@ -43,7 +43,7 @@ class Prefs(private val ctx: Context) {
 
     /**
      * How far each sender's inbox has been read (epoch ms), keyed by [SenderRule.key]. Kept per sender
-     * so one added or corrected in ERPNext still has its history read; a sender with no mark reads
+     * so one added or corrected in your site still has its history read; a sender with no mark reads
      * the last [syncDaysBack] days.
      */
     var scanMarks: Map<String, Long>

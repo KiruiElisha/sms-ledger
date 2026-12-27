@@ -13,7 +13,7 @@ import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import org.json.JSONObject
 
-/** Every message sent to ERPNext, newest first, filtered by what happened to it. */
+/** Every message sent to your site, newest first, filtered by what happened to it. */
 class ActivityScreen(parent: ViewGroup, private val activity: Activity, private val prefs: Prefs) {
     val view: View = LayoutInflater.from(parent.context).inflate(R.layout.screen_activity, parent, false)
     private val refresh = view.findViewById<SwipeRefreshLayout>(R.id.refresh)
@@ -68,7 +68,7 @@ class ActivityScreen(parent: ViewGroup, private val activity: Activity, private 
         if (loading || exhausted) return
         if (!prefs.isConfigured) {
             refresh.isRefreshing = false
-            return showEmpty("Connect to ERPNext under Settings first.")
+            return showEmpty("Connect to your site under Settings first.")
         }
         loading = true
         refresh.isRefreshing = true
@@ -85,7 +85,7 @@ class ActivityScreen(parent: ViewGroup, private val activity: Activity, private 
                 for (i in 0 until page.length()) adapter.items.add(page.getJSONObject(i))
                 adapter.notifyItemRangeInserted(from, page.length())
                 showEmpty(if (adapter.items.isEmpty()) "Nothing here yet." else null)
-            }.onFailure { showEmpty(it.message ?: "Could not reach ERPNext") }
+            }.onFailure { showEmpty(it.message ?: "Could not reach your site") }
         }
     }
 

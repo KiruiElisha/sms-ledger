@@ -1,0 +1,267 @@
+{
+ "actions": [],
+ "creation": "2026-12-27 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "status",
+  "amount",
+  "currency",
+  "description",
+  "phone",
+  "payer_name",
+  "cb1",
+  "account_number",
+  "reference",
+  "expires_at",
+  "source",
+  "paid_section",
+  "paid_amount",
+  "paid_at",
+  "matched_by",
+  "cb2",
+  "mpesa_code",
+  "paid_by",
+  "claimed_code",
+  "link_section",
+  "site",
+  "external_id",
+  "site_key",
+  "return_url",
+  "cb3",
+  "reference_doctype",
+  "reference_name"
+ ],
+ "fields": [
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Waiting\nPart Paid\nPaid\nExpired\nCancelled\nReversed",
+   "default": "Waiting",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount",
+   "reqd": 1,
+   "in_list_view": 1,
+   "options": "currency",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Data",
+   "label": "What It Is For",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "label": "Customer's Phone",
+   "in_list_view": 1,
+   "description": "The number they will pay from. A payment of this amount from it is matched without a code."
+  },
+  {
+   "fieldname": "payer_name",
+   "fieldtype": "Data",
+   "label": "Customer's Name"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "account_number",
+   "fieldtype": "Data",
+   "label": "Account Number To Pay With",
+   "search_index": 1,
+   "description": "What the customer types as the account number on a paybill. Made for you when left empty."
+  },
+  {
+   "fieldname": "reference",
+   "fieldtype": "Data",
+   "label": "Your Reference"
+  },
+  {
+   "fieldname": "expires_at",
+   "fieldtype": "Datetime",
+   "label": "Expires At"
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Link",
+   "label": "Pay To",
+   "options": "Modem Source",
+   "description": "Empty: any source that takes payments."
+  },
+  {
+   "fieldname": "paid_section",
+   "fieldtype": "Section Break",
+   "label": "Payment"
+  },
+  {
+   "fieldname": "paid_amount",
+   "fieldtype": "Currency",
+   "label": "Paid",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "paid_at",
+   "fieldtype": "Datetime",
+   "label": "Paid At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "matched_by",
+   "fieldtype": "Data",
+   "label": "Matched By",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "mpesa_code",
+   "fieldtype": "Data",
+   "label": "M-Pesa Code",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "paid_by",
+   "fieldtype": "Data",
+   "label": "Paid By",
+   "read_only": 1
+  },
+  {
+   "fieldname": "claimed_code",
+   "fieldtype": "Data",
+   "label": "Code The Customer Typed",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "link_section",
+   "fieldtype": "Section Break",
+   "label": "Where It Came From"
+  },
+  {
+   "fieldname": "site",
+   "fieldtype": "Link",
+   "label": "Connected Site",
+   "options": "Modem Connected Site",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "external_id",
+   "fieldtype": "Data",
+   "label": "ID On That Site",
+   "read_only": 1
+  },
+  {
+   "fieldname": "site_key",
+   "fieldtype": "Data",
+   "label": "Site Key",
+   "unique": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "return_url",
+   "fieldtype": "Small Text",
+   "label": "Return Address",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reference_doctype",
+   "fieldtype": "Link",
+   "label": "Document Type",
+   "options": "DocType"
+  },
+  {
+   "fieldname": "reference_name",
+   "fieldtype": "Dynamic Link",
+   "label": "Document",
+   "options": "reference_doctype",
+   "search_index": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-27 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Modem",
+ "name": "Modem Payment",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "create": 1
+  },
+  {
+   "role": "Modem User",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "create": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "description",
+ "show_title_field_in_link": 0
+}

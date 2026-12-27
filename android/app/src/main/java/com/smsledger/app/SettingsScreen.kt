@@ -8,7 +8,7 @@ import android.widget.Toast
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 
-/** The ERPNext connection, SMS access, and the app's own preferences. */
+/** The Connection, SMS access, and the app's own preferences. */
 class SettingsScreen(
     parent: ViewGroup,
     private val prefs: Prefs,
@@ -54,7 +54,7 @@ class SettingsScreen(
     }
 
     private fun readOlder() {
-        if (!prefs.isConfigured || prefs.senders.isEmpty()) return toast("Connect to ERPNext first")
+        if (!prefs.isConfigured || prefs.senders.isEmpty()) return toast("Connect to your site first")
         if (!hasSmsPermission()) return askPermission()
         val day = 24L * 60 * 60 * 1000
         val choices = listOf("Last 3 months" to 92 * day, "Last year" to 366 * day, "Everything" to Long.MAX_VALUE)
@@ -84,7 +84,7 @@ class SettingsScreen(
                 .setMessage(
                     if (found.isEmpty()) "No message on this phone mentions Ksh or KES."
                     else "$lines\n\n✓ is read by a Modem Source. For a ✗ sender you want, add its name as a " +
-                        "Sender ID on that Modem Source in ERPNext, then Sync now."
+                        "Sender ID on that Modem Source on your site, then Sync now."
                 )
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
@@ -93,7 +93,7 @@ class SettingsScreen(
 
     private fun saveAndTest() {
         val u = url.text.toString().trim()
-        if (!u.startsWith("https://")) return toast("Use the https:// address of your ERPNext site")
+        if (!u.startsWith("https://")) return toast("Use the https:// address of your site")
         prefs.baseUrl = u
         prefs.apiKey = apiKey.text.toString()
         prefs.apiSecret = apiSecret.text.toString()
@@ -107,7 +107,7 @@ class SettingsScreen(
                     changed()
                     val senders = prefs.senders.joinToString { it.senderId }
                     "Connected as ${cfg.optString("user")}.\nWatching senders: " +
-                        "${senders.ifEmpty { "none - enable a Modem Source in ERPNext" }}\n" +
+                        "${senders.ifEmpty { "none - enable a Modem Source in your site" }}\n" +
                         "First sync reads the last ${prefs.syncDaysBack} days."
                 },
                 onFailure = { "Connection failed: ${it.message ?: it.javaClass.simpleName}" },

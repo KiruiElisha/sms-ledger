@@ -40,7 +40,7 @@ class InsightsScreen(parent: ViewGroup, private val prefs: Prefs) {
         if (!prefs.isConfigured) {
             refresh.isRefreshing = false
             content.removeAllViews()
-            content.addView(muted("Connect to ERPNext under Settings to see your insights here."))
+            content.addView(muted("Connect to your site under Settings to see your insights here."))
             return
         }
         refresh.isRefreshing = true
@@ -52,7 +52,7 @@ class InsightsScreen(parent: ViewGroup, private val prefs: Prefs) {
                 render(data)
             }.onFailure {
                 if (content.childCount == 0) content.addView(header())
-                content.addView(muted("Offline: ${it.message ?: "could not reach ERPNext"}"), 1)
+                content.addView(muted("Offline: ${it.message ?: "could not reach your site"}"), 1)
             }
         }
     }

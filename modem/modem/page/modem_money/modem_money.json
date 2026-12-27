@@ -5,16 +5,25 @@
  "doctype": "Page",
  "icon": "message",
  "idx": 0,
- "modified": "2026-12-21 10:00:00.000000",
+ "modified": "2026-12-27 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Modem",
- "name": "modem",
+ "name": "modem-money",
  "owner": "Administrator",
- "page_name": "modem",
+ "page_name": "modem-money",
  "roles": [
-  {"role": "Accounts Manager"},
-  {"role": "Accounts User"},
-  {"role": "System Manager"}
+  {
+   "role": "Accounts Manager"
+  },
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Modem User"
+  }
  ],
  "script": null,
  "standard": "Yes",

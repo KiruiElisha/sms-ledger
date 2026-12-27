@@ -38,7 +38,7 @@ class HomeScreen(
     fun load() {
         if (!prefs.isConfigured) {
             refresh.isRefreshing = false
-            view.findViewById<TextView>(R.id.updated).text = "Connect to ERPNext under Settings to see your money here."
+            view.findViewById<TextView>(R.id.updated).text = "Connect to your site under Settings to see your money here."
             return
         }
         refresh.isRefreshing = true
@@ -52,7 +52,7 @@ class HomeScreen(
                 }
                 render(board, System.currentTimeMillis())
             }.onFailure {
-                view.findViewById<TextView>(R.id.updated).text = "Offline: ${it.message ?: "could not reach ERPNext"}"
+                view.findViewById<TextView>(R.id.updated).text = "Offline: ${it.message ?: "could not reach your site"}"
             }
         }
     }

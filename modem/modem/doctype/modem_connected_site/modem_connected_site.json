@@ -1,0 +1,135 @@
+{
+ "actions": [],
+ "creation": "2026-12-27 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "site_name",
+  "enabled",
+  "site_url",
+  "cb1",
+  "key_hint",
+  "key_hash",
+  "send_section",
+  "callback_url",
+  "send",
+  "source",
+  "cb2",
+  "callback_format",
+  "callback_secret"
+ ],
+ "fields": [
+  {
+   "fieldname": "site_name",
+   "fieldtype": "Data",
+   "label": "Name",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "site_url",
+   "fieldtype": "Data",
+   "label": "Website",
+   "in_list_view": 1,
+   "description": "Such as https://shop.example.com. After paying, customers are only sent back to this address."
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "key_hint",
+   "fieldtype": "Data",
+   "label": "Key",
+   "description": "The key itself was shown once, when it was made.",
+   "read_only": 1
+  },
+  {
+   "fieldname": "key_hash",
+   "fieldtype": "Data",
+   "label": "Key Hash",
+   "hidden": 1,
+   "search_index": 1,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "send_section",
+   "fieldtype": "Section Break",
+   "label": "Telling the Site About Payments"
+  },
+  {
+   "fieldname": "callback_url",
+   "fieldtype": "Data",
+   "label": "Send Payments To",
+   "description": "The address on the site that is told when money arrives."
+  },
+  {
+   "fieldname": "send",
+   "fieldtype": "Select",
+   "label": "Tell It About",
+   "options": "Payments it asked for\nEvery payment received",
+   "default": "Payments it asked for"
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Link",
+   "label": "Only From",
+   "options": "Modem Source",
+   "depends_on": "eval:doc.send=='Every payment received'"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "callback_format",
+   "fieldtype": "Select",
+   "label": "Format",
+   "options": "Modem\nDaraja C2B",
+   "default": "Modem",
+   "description": "Daraja C2B sends what Safaricom's own confirmation sends, so a site built for Daraja needs no change."
+  },
+  {
+   "fieldname": "callback_secret",
+   "fieldtype": "Password",
+   "label": "Signing Secret",
+   "description": "Signs every message in the X-Modem-Signature header.",
+   "no_copy": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-27 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Modem",
+ "name": "Modem Connected Site",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "field:site_name",
+ "naming_rule": "By fieldname"
+}

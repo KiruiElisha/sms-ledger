@@ -4,6 +4,9 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import cint
+
+from modem import site
 
 ACCOUNT_FIELDS = (
 	"default_income_account",
@@ -17,6 +20,10 @@ ACCOUNT_FIELDS = (
 
 class ModemSettings(Document):
 	def validate(self):
+		if not cint(self.post_to_accounts):
+			return
+		if not site.has_erpnext():
+			frappe.throw(_("Recording in accounts needs ERPNext, which is not on this site."))
 		for fieldname in ACCOUNT_FIELDS:
 			account = self.get(fieldname)
 			if not account:
