@@ -98,7 +98,9 @@ entry, create the entry, or set it aside.
 | M-Shwari, KCB M-PESA, savings transfers | Transfer to the matching source, else the Savings / Wallet Transfer account |
 | Airtime | Airtime expense account |
 | Reversal | Opposite of the original transaction's entry |
-| Failed, Fuliza notices, promos, OTPs | Ignored |
+| Fuliza draw | Money in from the Loan Account; the access fee is a bank charge and is owed on top |
+| Fuliza repayment | Paid back to the Loan Account |
+| Failed, Fuliza limit notices, promos, OTPs | Ignored |
 
 **Journal Entry** (default) posts straight to income / expense, which is what Profit and Loss needs.
 The party is created and linked on the Modem Message, and its name goes in *Pay To / Recd From*.

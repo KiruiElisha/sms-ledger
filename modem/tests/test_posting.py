@@ -56,6 +56,19 @@ MPESA_FROM_KCB = (
 	"UJQIGBPD21 Confirmed.You have received Ksh2,000.00 from KCB 1 501901 on 26/10/26 at 9:46 AM New M-PESA "
 	"balance is Ksh2,028.97. See all your balances now https://saf.cx/kWQpy."
 )
+FULIZA_PAYMENT = (
+	"TJF1ABC2DE Confirmed. Ksh40.00 sent to JANE  DOE on 16/12/26 at 8:30 PM. New M-PESA balance is "
+	"Ksh0.00. Transaction cost, Ksh0.00."
+)
+FULIZA_DRAW = (
+	"TJF1ABC2DE Confirmed. Fuliza M-PESA amount is Ksh 40.00. Access Fee charged Ksh 0.40. Total Fuliza "
+	"M-PESA outstanding amount is Ksh40.40 due on 15/01/27. To check daily charges, Dial *334#OK Select "
+	"Query Charges"
+)
+FULIZA_REPAID = (
+	"TJF2BCD3EF\n Confirmed. Ksh 40.40 from your M-PESA has been used to fully pay your outstanding Fuliza "
+	"M-PESA. Available Fuliza M-PESA limit is Ksh 600.00. Your M-PESA balance is 959.60."
+)
 PROMO = "Pata bonus! Buy bundles now and get 50% extra. Dial *544#"
 
 
@@ -183,6 +196,37 @@ class TestPosting(PostingCase):
 		self.assertEqual(
 			frappe.db.get_value("Journal Entry", posted.journal_entry, "voucher_type"), "Contra Entry"
 		)
+
+	def test_fuliza_is_a_loan_and_its_fee_is_owed_on_top(self):
+		self.send((MPESA, FULIZA_PAYMENT), (MPESA, FULIZA_DRAW), (MPESA, FULIZA_REPAID))
+		# The draw carries the code of the payment it covered
+		paid = frappe.get_doc("Modem Message", {"reference": "TJF1ABC2DE", "direction": "Out"})
+		drawn = frappe.get_doc("Modem Message", {"reference": "TJF1ABC2DE", "direction": "In"})
+		repaid = self.txn("TJF2BCD3EF")
+		for txn in (paid, drawn, repaid):
+			self.assertEqual(txn.status, "Posted", txn.error)
+		loan = drawn.offset_account
+		self.assertEqual(frappe.db.get_value("Account", loan, "root_type"), "Liability")
+		self.assertEqual(_gl(paid.journal_entry), {self.expense: 40.0, self.mpesa: -40.0})
+		self.assertEqual(_gl(drawn.journal_entry), {self.mpesa: 40.0, self.charges: 0.4, loan: -40.4})
+		self.assertEqual(_gl(repaid.journal_entry), {loan: 40.4, self.mpesa: -40.4})
+		self.assertFalse(drawn.party or repaid.party)
+		self.assertTrue(drawn.is_transfer and repaid.is_transfer)
+
+	def test_fuliza_uses_the_loan_account_in_settings(self):
+		frappe.db.set_single_value("Modem Settings", "loan_account", self.supplies)
+		self._clear_caches()
+		self.send((MPESA, FULIZA_DRAW))
+		self.assertEqual(self.txn("TJF1ABC2DE").offset_account, self.supplies)
+
+	def test_the_update_posts_fuliza_messages_left_unparsed(self):
+		from modem.patches import post_fuliza_messages
+
+		self.send((MPESA, FULIZA_DRAW))
+		name = self.txn("TJF1ABC2DE").name
+		frappe.db.set_value("Modem Message", name, "status", "Unparsed")
+		post_fuliza_messages.execute()
+		self.assertEqual(frappe.db.get_value("Modem Message", name, "status"), "Pending")
 
 	def test_the_same_sms_sent_twice_is_recorded_once(self):
 		self.send((MPESA, TILL))

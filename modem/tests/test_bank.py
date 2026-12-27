@@ -7,7 +7,17 @@ import frappe
 from frappe.utils import flt
 
 from modem import desk, posting
-from modem.tests.test_posting import KCB, KCB_CREDIT, MPESA, RECEIVED, TILL, TO_KCB, PostingCase, _gl
+from modem.tests.test_posting import (
+	FULIZA_DRAW,
+	KCB,
+	KCB_CREDIT,
+	MPESA,
+	RECEIVED,
+	TILL,
+	TO_KCB,
+	PostingCase,
+	_gl,
+)
 
 
 def _bank_account(company, account, name):
@@ -195,3 +205,10 @@ class TestBank(PostingCase):
 		self.assertEqual({s["name"]: s["bank_account"] for s in data["sources"]}["M-Pesa"], self.mpesa_bank)
 		feed = desk.feed(tab="attention")
 		self.assertIn("TJK3CDE4FG", [r.reference for r in feed])
+
+	def test_a_fuliza_draw_reaches_the_bank_without_its_fee(self):
+		self.send((MPESA, FULIZA_DRAW))
+		msg = self.txn("TJF1ABC2DE")
+		self.assertEqual(msg.status, "Posted", msg.error)
+		bt = frappe.get_doc("Bank Transaction", msg.bank_transaction)
+		self.assertEqual((flt(bt.deposit), flt(bt.unallocated_amount)), (40.0, 0.0))

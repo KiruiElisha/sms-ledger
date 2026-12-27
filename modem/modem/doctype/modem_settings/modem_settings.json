@@ -26,6 +26,7 @@
   "cash_account",
   "airtime_account",
   "savings_transfer_account",
+  "loan_account",
   "cost_center",
   "party_section",
   "incoming_party_type",
@@ -186,6 +187,13 @@
    "options": "Account"
   },
   {
+   "description": "Where Fuliza draws, fees and repayments are recorded. Empty: a Fuliza M-PESA account is made under Loans (Liabilities).",
+   "fieldname": "loan_account",
+   "fieldtype": "Link",
+   "label": "Loan Account (Fuliza)",
+   "options": "Account"
+  },
+  {
    "fieldname": "cost_center",
    "fieldtype": "Link",
    "label": "Cost Center",
@@ -255,7 +263,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-26 18:00:00.000000",
+ "modified": "2026-12-27 16:30:00.000000",
  "modified_by": "Administrator",
  "module": "Modem",
  "name": "Modem Settings",

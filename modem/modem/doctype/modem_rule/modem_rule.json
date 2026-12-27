@@ -70,7 +70,7 @@
    "fieldname": "transaction_type",
    "fieldtype": "Select",
    "label": "Transaction Type",
-   "options": "\nReceived\nSent\nPaybill\nBuy Goods\nWithdrawal\nDeposit\nAirtime\nTransfer In\nTransfer Out\nReversal\nBank Credit\nBank Debit\nCustom"
+   "options": "\nReceived\nSent\nPaybill\nBuy Goods\nWithdrawal\nDeposit\nAirtime\nTransfer In\nTransfer Out\nReversal\nLoan Received\nLoan Repayment\nBank Credit\nBank Debit\nCustom"
   },
   {
    "fieldname": "match_section",
@@ -159,7 +159,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-10-26 18:00:00.000000",
+ "modified": "2026-12-27 16:30:00.000000",
  "modified_by": "Administrator",
  "module": "Modem",
  "name": "Modem Rule",

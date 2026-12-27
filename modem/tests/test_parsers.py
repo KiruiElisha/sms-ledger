@@ -158,6 +158,38 @@ class TestMpesa(unittest.TestCase):
 		self.assertIsNone(mp("Your Fuliza M-PESA limit has been increased to Ksh2,000."))
 		self.assertIsNone(mp("Y'ello! Dial *334# for great offers."))
 
+	def test_fuliza_draw(self):
+		t = mp(
+			"TJF3CDE4FG Confirmed. Fuliza M-PESA amount is Ksh 200.00. Access Fee charged Ksh 2.00. Total Fuliza "
+			"M-PESA outstanding amount is Ksh202.00 due on 29/12/26. To check daily charges, Dial *334#OK Select "
+			"Query Charges"
+		)
+		self.assertEqual((t.direction, t.transaction_type), ("In", "Loan Received"))
+		self.assertEqual((t.amount, t.charges, t.reference), (200.0, 2.0, "TJF3CDE4FG"))
+		self.assertIsNone(t.balance)
+
+	def test_fuliza_repayment(self):
+		full = (
+			"TJF4DEF5GH\n Confirmed. Ksh 250.50 from your {0}M-PESA has been used to fully pay your outstanding "
+			"Fuliza M-PESA. Available Fuliza M-PESA limit is Ksh 600.00. Your {0}M-PESA balance is 1749.50."
+		)
+		for wallet in ("", "Fuliza "):
+			t = mp(full.format(wallet))
+			self.assertEqual((t.direction, t.transaction_type), ("Out", "Loan Repayment"))
+			self.assertEqual((t.amount, t.charges, t.balance), (250.50, 0.0, 1749.50))
+		t = mp(
+			"TJF5EFG6HI\n Confirmed. Ksh 90.00 from your M-PESA has been used to partially pay your outstanding "
+			"Fuliza M-PESA. Your available Fuliza M-PESA limit is Ksh 410.00. Your M-PESA balance is 0.00."
+		)
+		self.assertEqual((t.transaction_type, t.amount, t.balance), ("Loan Repayment", 90.0, 0.0))
+
+	def test_a_fuliza_advert_leaves_a_withdrawal_alone(self):
+		t = mp(
+			"TJF6FGH7IJ Confirmed.on 25/6/24 at 6:26 PMWithdraw Ksh100.00 from 123456 - SAMPLE AGENT New M-PESA "
+			"balance is Ksh500.00. Transaction cost, Ksh11.00. Lipa Fuliza na Bonga points with 100 bonga points"
+		)
+		self.assertEqual((t.transaction_type, t.amount, t.balance), ("Withdrawal", 100.0, 500.0))
+
 
 class TestBankAlerts(unittest.TestCase):
 	def test_credit(self):
