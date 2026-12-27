@@ -6,6 +6,13 @@
  "field_order": [
   "general_section",
   "enabled",
+  "business_name",
+  "payment_minutes",
+  "cb_gen",
+  "title_case_names",
+  "sync_days_back",
+  "books_section",
+  "post_to_accounts",
   "company",
   "auto_post",
   "record_bank_transactions",
@@ -16,8 +23,6 @@
   "column_break_gen",
   "auto_create_party",
   "auto_create_bank",
-  "title_case_names",
-  "sync_days_back",
   "accounts_section",
   "default_income_account",
   "default_expense_account",
@@ -52,72 +57,21 @@
    "label": "Enabled"
   },
   {
-   "fieldname": "company",
-   "fieldtype": "Link",
-   "label": "Company",
-   "options": "Company",
-   "reqd": 1
+   "fieldname": "business_name",
+   "fieldtype": "Data",
+   "label": "Business Name",
+   "description": "Shown to customers on the pay page."
   },
   {
-   "default": "1",
-   "description": "Off: a message with no matching entry waits as Unmatched, for you to match it or create its entry from the message.",
-   "fieldname": "auto_post",
-   "fieldtype": "Check",
-   "label": "Create Entries When Nothing Matches"
-  },
-  {
-   "fieldname": "record_bank_transactions",
-   "fieldtype": "Check",
-   "label": "Record Bank Transactions",
-   "default": "1",
-   "description": "Each money message becomes a Bank Transaction on its source's Bank Account, ready for bank reconciliation."
-  },
-  {
-   "fieldname": "auto_reconcile",
-   "fieldtype": "Check",
-   "label": "Match Existing Entries",
-   "default": "1",
-   "depends_on": "record_bank_transactions",
-   "description": "Before making an entry, look for a submitted Payment Entry or Journal Entry on the same account with the same amount and reconcile to it."
-  },
-  {
-   "fieldname": "match_window_days",
+   "fieldname": "payment_minutes",
    "fieldtype": "Int",
-   "label": "Match Within (Days)",
-   "default": "3",
-   "depends_on": "eval:doc.record_bank_transactions && doc.auto_reconcile",
-   "description": "How far apart the entry's date and the message's date may be."
+   "label": "A Payment Waits (Minutes)",
+   "default": "60",
+   "description": "Money that arrives later is still matched for a week."
   },
   {
-   "default": "1",
-   "description": "Off = Journal / Payment Entries are left as drafts.",
-   "fieldname": "submit_entries",
-   "fieldtype": "Check",
-   "label": "Submit Entries"
-  },
-  {
-   "default": "Journal Entry",
-   "description": "Journal Entry posts straight to income / expense (shows in Profit and Loss). Payment Entry posts against the party (receivable / payable) for matching to invoices.",
-   "fieldname": "default_posting_mode",
-   "fieldtype": "Select",
-   "label": "Default Posting Mode",
-   "options": "Journal Entry\nPayment Entry"
-  },
-  {
-   "fieldname": "column_break_gen",
+   "fieldname": "cb_gen",
    "fieldtype": "Column Break"
-  },
-  {
-   "default": "1",
-   "fieldname": "auto_create_party",
-   "fieldtype": "Check",
-   "label": "Create Missing Parties"
-  },
-  {
-   "default": "1",
-   "fieldname": "auto_create_bank",
-   "fieldtype": "Check",
-   "label": "Create Missing Banks"
   },
   {
    "default": "1",
@@ -134,9 +88,96 @@
    "label": "Phone: Read Inbox History (Days)"
   },
   {
+   "fieldname": "books_section",
+   "fieldtype": "Section Break",
+   "label": "Accounts (ERPNext)"
+  },
+  {
+   "fieldname": "post_to_accounts",
+   "fieldtype": "Check",
+   "label": "Record In ERPNext Accounts",
+   "description": "Off: Modem only keeps the messages and the payments. On: each one also becomes entries in this site's accounts."
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "depends_on": "eval:doc.post_to_accounts",
+   "mandatory_depends_on": "post_to_accounts"
+  },
+  {
+   "default": "1",
+   "description": "Off: a message with no matching entry waits as Unmatched, for you to match it or create its entry from the message.",
+   "fieldname": "auto_post",
+   "fieldtype": "Check",
+   "label": "Create Entries When Nothing Matches",
+   "depends_on": "eval:doc.post_to_accounts"
+  },
+  {
+   "fieldname": "record_bank_transactions",
+   "fieldtype": "Check",
+   "label": "Record Bank Transactions",
+   "default": "1",
+   "description": "Each money message becomes a Bank Transaction on its source's Bank Account, ready for bank reconciliation.",
+   "depends_on": "eval:doc.post_to_accounts"
+  },
+  {
+   "fieldname": "auto_reconcile",
+   "fieldtype": "Check",
+   "label": "Match Existing Entries",
+   "default": "1",
+   "depends_on": "eval:doc.post_to_accounts && doc.record_bank_transactions",
+   "description": "Before making an entry, look for a submitted Payment Entry or Journal Entry on the same account with the same amount and reconcile to it."
+  },
+  {
+   "fieldname": "match_window_days",
+   "fieldtype": "Int",
+   "label": "Match Within (Days)",
+   "default": "3",
+   "depends_on": "eval:doc.post_to_accounts",
+   "description": "How far apart the entry's date and the message's date may be."
+  },
+  {
+   "default": "1",
+   "description": "Off = Journal / Payment Entries are left as drafts.",
+   "fieldname": "submit_entries",
+   "fieldtype": "Check",
+   "label": "Submit Entries",
+   "depends_on": "eval:doc.post_to_accounts"
+  },
+  {
+   "default": "Journal Entry",
+   "description": "Journal Entry posts straight to income / expense (shows in Profit and Loss). Payment Entry posts against the party (receivable / payable) for matching to invoices.",
+   "fieldname": "default_posting_mode",
+   "fieldtype": "Select",
+   "label": "Default Posting Mode",
+   "options": "Journal Entry\nPayment Entry",
+   "depends_on": "eval:doc.post_to_accounts"
+  },
+  {
+   "fieldname": "column_break_gen",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "fieldname": "auto_create_party",
+   "fieldtype": "Check",
+   "label": "Create Missing Parties",
+   "depends_on": "eval:doc.post_to_accounts"
+  },
+  {
+   "default": "1",
+   "fieldname": "auto_create_bank",
+   "fieldtype": "Check",
+   "label": "Create Missing Banks",
+   "depends_on": "eval:doc.post_to_accounts"
+  },
+  {
    "fieldname": "accounts_section",
    "fieldtype": "Section Break",
-   "label": "Default Accounts"
+   "label": "Default Accounts",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "description": "Money received when no rule matches.",
@@ -144,7 +185,8 @@
    "fieldtype": "Link",
    "label": "Default Income Account",
    "options": "Account",
-   "reqd": 1
+   "depends_on": "eval:doc.post_to_accounts",
+   "mandatory_depends_on": "post_to_accounts"
   },
   {
    "description": "Money paid out when no rule matches.",
@@ -152,7 +194,8 @@
    "fieldtype": "Link",
    "label": "Default Expense Account",
    "options": "Account",
-   "reqd": 1
+   "depends_on": "eval:doc.post_to_accounts",
+   "mandatory_depends_on": "post_to_accounts"
   },
   {
    "description": "M-PESA transaction cost, bank charges.",
@@ -160,7 +203,8 @@
    "fieldtype": "Link",
    "label": "Transaction Charges Account",
    "options": "Account",
-   "reqd": 1
+   "depends_on": "eval:doc.post_to_accounts",
+   "mandatory_depends_on": "post_to_accounts"
   },
   {
    "fieldname": "column_break_acc",
@@ -171,52 +215,60 @@
    "fieldname": "cash_account",
    "fieldtype": "Link",
    "label": "Cash Account",
-   "options": "Account"
+   "options": "Account",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "fieldname": "airtime_account",
    "fieldtype": "Link",
    "label": "Airtime Expense Account",
-   "options": "Account"
+   "options": "Account",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "description": "M-Shwari, Lock Savings and similar transfers when no Modem Source matches them.",
    "fieldname": "savings_transfer_account",
    "fieldtype": "Link",
    "label": "Savings / Wallet Transfer Account",
-   "options": "Account"
+   "options": "Account",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "description": "Where Fuliza draws, fees and repayments are recorded. Empty: a Fuliza M-PESA account is made under Loans (Liabilities).",
    "fieldname": "loan_account",
    "fieldtype": "Link",
    "label": "Loan Account (Fuliza)",
-   "options": "Account"
+   "options": "Account",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "fieldname": "cost_center",
    "fieldtype": "Link",
    "label": "Cost Center",
-   "options": "Cost Center"
+   "options": "Cost Center",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "fieldname": "party_section",
    "fieldtype": "Section Break",
-   "label": "Parties"
+   "label": "Parties",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "default": "Customer",
    "fieldname": "incoming_party_type",
    "fieldtype": "Select",
    "label": "Party Type for Money Received",
-   "options": "Customer\nSupplier"
+   "options": "Customer\nSupplier",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "default": "Supplier",
    "fieldname": "outgoing_party_type",
    "fieldtype": "Select",
    "label": "Party Type for Money Paid",
-   "options": "Supplier\nCustomer"
+   "options": "Supplier\nCustomer",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "fieldname": "column_break_party",
@@ -226,44 +278,50 @@
    "fieldname": "customer_group",
    "fieldtype": "Link",
    "label": "Customer Group",
-   "options": "Customer Group"
+   "options": "Customer Group",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "fieldname": "supplier_group",
    "fieldtype": "Link",
    "label": "Supplier Group",
-   "options": "Supplier Group"
+   "options": "Supplier Group",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "fieldname": "territory",
    "fieldtype": "Link",
    "label": "Territory",
-   "options": "Territory"
+   "options": "Territory",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "fieldname": "transfer_section",
    "fieldtype": "Section Break",
-   "label": "Transfers Between Your Own Accounts"
+   "label": "Transfers Between Your Own Accounts",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "default": "2",
    "description": "An M-PESA send and the matching bank credit (or the reverse) within this many days and for the same amount are recorded once, as a transfer.",
    "fieldname": "transfer_match_days",
    "fieldtype": "Int",
-   "label": "Match Window (Days)"
+   "label": "Match Window (Days)",
+   "depends_on": "eval:doc.post_to_accounts"
   },
   {
    "default": "1",
    "description": "If one side was already posted as income / expense, cancel it and post the transfer instead.",
    "fieldname": "auto_fix_transfer_duplicates",
    "fieldtype": "Check",
-   "label": "Fix Already-Posted Side Automatically"
+   "label": "Fix Already-Posted Side Automatically",
+   "depends_on": "eval:doc.post_to_accounts"
   }
  ],
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-27 16:30:00.000000",
+ "modified": "2026-12-27 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Modem",
  "name": "Modem Settings",

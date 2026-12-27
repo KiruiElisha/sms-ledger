@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Modem</string>
-    <string name="intro">Sends M-PESA and bank SMS alerts to ERPNext. Only messages from the senders set up under Modem Source in ERPNext are read or sent.</string>
-    <string name="connection">ERPNext connection</string>
+    <string name="intro">Sends M-PESA and bank SMS alerts to your site. Only messages from the senders set up under Modem Source in your site are read or sent.</string>
+    <string name="connection">Connection</string>
     <string name="status">Status</string>
-    <string name="label_url">ERPNext site URL</string>
+    <string name="label_url">Site address</string>
     <string name="label_key">API Key</string>
     <string name="label_secret">API Secret</string>
     <string name="save_and_test">Save and test connection</string>
@@ -34,7 +34,7 @@
     <string name="change_account">Change account</string>
 
     <string name="messages_on_phone">Messages on this phone</string>
-    <string name="messages_on_phone_hint">The app first reads the last 30 days. Read older messages to bring in your history; ERPNext skips any it already has.</string>
+    <string name="messages_on_phone_hint">The app first reads the last 30 days. Read older messages to bring in your history; your site skips any it already has.</string>
     <string name="read_older">Read older messages</string>
     <string name="find_senders">Find money senders</string>
     <string name="channel_name">Recorded transactions</string>

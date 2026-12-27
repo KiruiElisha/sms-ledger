@@ -6,6 +6,8 @@ GET  modem.phone.activity       {start, page_length, status}
 GET  modem.phone.accounts
 POST modem.phone.retry          {name}
 POST modem.phone.recategorise   {name, account, remember}
+GET  modem.phone.payments_list  {start}
+POST modem.phone.ask            {amount, phone, description}
 
 Same access as the upload API: the Modem Device role, or an accounts manager.
 """
@@ -16,12 +18,13 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, add_months, cint, flt, get_first_day, get_last_day, getdate, nowdate
 
+from modem import payments, site
 from modem.api import _check_access
 from modem.posting import process_transaction
 
 IN, OUT = "In", "Out"
 NEEDS_ATTENTION = ("Failed", "Unparsed", "Unmatched")
-COUNTED = ("Posted", "Matched")
+COUNTED = ("Posted", "Matched", "Recorded")
 FEED_FIELDS = [
 	"name",
 	"source",
@@ -37,6 +40,7 @@ FEED_FIELDS = [
 	"is_transfer",
 	"error",
 	"message",
+	"payment",
 ]
 
 
@@ -118,7 +122,7 @@ def dashboard(month: str | None = None) -> dict:
 	rows = _counted(first, last)
 	return {
 		"month": str(first)[:7],
-		"currency": frappe.db.get_default("currency") or "KES",
+		"currency": site.currency(),
 		"totals": _totals(rows),
 		"daily": _daily(rows, last),
 		"top_payees": _top(rows, "counterparty"),
@@ -202,7 +206,7 @@ def insights(month: str | None = None) -> dict:
 	before = _totals(_counted(*_month_range(str(add_months(first, -1))[:7])))
 	return {
 		"month": str(first)[:7],
-		"currency": frappe.db.get_default("currency") or "KES",
+		"currency": site.currency(),
 		"totals": totals,
 		"previous": before,
 		"change": {k: _change(totals[k], before[k]) for k in totals},
@@ -235,6 +239,8 @@ def activity(start=0, page_length=30, status: str | None = None) -> list[dict]:
 def accounts() -> list[dict]:
 	"""Income and expense accounts a message can be filed under."""
 	_check_access()
+	if not site.posts_to_accounts():
+		return []
 	company = frappe.db.get_single_value("Modem Settings", "company")
 	return frappe.get_all(
 		"Account",
@@ -246,6 +252,55 @@ def accounts() -> list[dict]:
 		},
 		fields=["name", "account_name", "root_type"],
 		order_by="root_type asc, account_name asc",
+	)
+
+
+def _payment(p) -> dict:
+	return {
+		"name": p.name,
+		"status": payments.current_status(p),
+		"amount": flt(p.amount),
+		"paid_amount": flt(p.paid_amount),
+		"description": p.description,
+		"phone": p.phone,
+		"paid_by": p.paid_by,
+		"code": p.mpesa_code,
+		"asked_at": str(p.creation),
+		"pay_url": payments.pay_url(p.name),
+	}
+
+
+@frappe.whitelist(methods=["GET"])
+def payments_list(start=0) -> dict:
+	"""Payments asked for, newest first."""
+	_check_access()
+	rows = frappe.get_all(
+		"Modem Payment",
+		fields=[
+			"name",
+			"status",
+			"amount",
+			"paid_amount",
+			"description",
+			"phone",
+			"paid_by",
+			"mpesa_code",
+			"creation",
+			"expires_at",
+		],
+		order_by="creation desc",
+		start=cint(start),
+		page_length=30,
+	)
+	return {"currency": site.currency(), "payments": [_payment(p) for p in rows]}
+
+
+@frappe.whitelist(methods=["POST"])
+def ask(amount: float, phone: str | None = None, description: str | None = None) -> dict:
+	"""Ask a customer for a payment; the answer has the link to send them."""
+	_check_access()
+	return _payment(
+		payments.request_payment(flt(amount), phone=phone or None, description=description or None)
 	)
 
 
@@ -264,6 +319,8 @@ def retry(name: str) -> dict:
 def recategorise(name: str, account: str, remember: int = 0) -> dict:
 	"""File a message under another account, re-posting it; optionally for this payee from now on."""
 	_check_access()
+	if not site.posts_to_accounts():
+		frappe.throw(_("This site does not record messages in accounts."))
 	if frappe.db.get_value("Account", account, "root_type") not in ("Income", "Expense"):
 		frappe.throw(_("Pick an income or expense account"))
 	txn = frappe.get_doc("Modem Message", name)

@@ -22,7 +22,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * 1. refreshes the sender list from ERPNext
+ * 1. refreshes the sender list from your site
  * 2. collects messages caught live + anything in the inbox since the last scan
  * 3. uploads them in batches; the server ignores duplicates
  */
@@ -37,7 +37,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val client = ErpClient(prefs)
             prefs.applyConfig(client.getConfig())
             if (!prefs.serverEnabled) {
-                prefs.lastSyncSummary = "${stamp()} - paused (Modem is switched off in ERPNext)"
+                prefs.lastSyncSummary = "${stamp()} - paused (Modem is switched off in your site)"
                 return@withContext Result.success()
             }
 
@@ -67,9 +67,9 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             Notifier.recorded(ctx, recorded)
 
             queue.remove(queued.map { it.id })
-            // only senders actually read move on: one added later in ERPNext still gets its history
+            // only senders actually read move on: one added later in your site still gets its history
             if (canRead) prefs.scanMarks = prefs.scanMarks + rules.associate { it.key to startedAt }
-            prefs.lastSyncSummary = "${stamp()} - sent ${all.size}: $accepted new, $duplicates already in ERPNext" +
+            prefs.lastSyncSummary = "${stamp()} - sent ${all.size}: $accepted new, $duplicates already in your site" +
                 if (!canRead) " (SMS permission missing: only live messages)" else ""
             Result.success()
         } catch (e: Exception) {

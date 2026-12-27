@@ -18,6 +18,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, convert_utc_to_system_timezone, now_datetime
 
+from modem import site
 from modem.parsers import message_hash, parse_message
 from modem.posting import get_sources, process_transaction
 
@@ -29,6 +30,16 @@ MAX_BATCH = 500
 def _check_access():
 	if frappe.session.user == "Guest" or not ALLOWED_ROLES.intersection(frappe.get_roles()):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
+
+
+def _check_in():
+	"""Remember that this device asked, so the Modem page can say when a phone has gone quiet."""
+	frappe.cache.hset("modem:checkins", frappe.session.user, str(now_datetime()))
+
+
+def checkins() -> dict:
+	seen = frappe.cache.hgetall("modem:checkins") or {}
+	return {frappe.safe_decode(user): at for user, at in seen.items()}
 
 
 def _norm_sender(value: str) -> str:
@@ -75,12 +86,15 @@ def _to_system_datetime(timestamp_ms) -> datetime | None:
 @frappe.whitelist(methods=["GET", "POST"])
 def get_config():
 	_check_access()
+	if DEVICE_ROLE in frappe.get_roles():
+		_check_in()
 	settings = frappe.get_cached_doc("Modem Settings")
 	return {
 		"enabled": cint(settings.enabled),
 		"sync_days_back": cint(settings.sync_days_back) or 30,
 		"server_time": str(now_datetime()),
 		"user": frappe.session.user,
+		"business_name": site.business_name(settings),
 		"sources": [
 			{
 				"source": s.name,
@@ -174,7 +188,7 @@ def ingest(messages=None, device_id=None):
 def reprocess(name: str):
 	"""Desk button. Cancels any entries already made for this message and runs it again."""
 	frappe.has_permission("Modem Message", "write", doc=name, throw=True)
-	if not frappe.has_permission("Journal Entry", "cancel"):
+	if site.posts_to_accounts() and not frappe.has_permission("Journal Entry", "cancel"):
 		frappe.throw(_("You need permission to cancel Journal Entries to re-process."))
 	txn = process_transaction(name, force=True)
 	return {"status": txn.status if txn else None, "error": txn.error if txn else None}

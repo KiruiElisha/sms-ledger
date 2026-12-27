@@ -12,9 +12,10 @@ import string
 
 import frappe
 from frappe import _
+from frappe.model.workflow import get_workflow_name
 from frappe.utils import add_days, cint, date_diff, flt, get_datetime, getdate, now_datetime
 
-from modem import bank
+from modem import bank, deliveries, payments, site
 from modem.parsers import IN, OUT, normalize_phone, parse_message
 from modem.parsers.base import (
 	AIRTIME,
@@ -28,6 +29,7 @@ from modem.parsers.base import (
 )
 
 DONE = ("Posted", "Linked", "Matched")
+KEPT = "Recorded"  # read and kept, on a site (or a setting) that does not post to accounts
 WAITING = ("Parsed", "Unmatched")
 LOAN_ACCOUNT_NAME = "Fuliza M-PESA"
 PARTY_NAME_FIELD = {"Customer": "customer_name", "Supplier": "supplier_name", "Employee": "employee_name"}
@@ -50,6 +52,7 @@ def process_transactions(names: list[str]):
 	for name in ordered:
 		process_transaction(name)
 		frappe.db.commit()
+	frappe.publish_realtime("modem_money", {"count": len(ordered)}, after_commit=False)
 
 
 def process_pending():
@@ -60,8 +63,9 @@ def process_pending():
 
 def process_transaction(name: str, force: bool = False):
 	settings = frappe.get_cached_doc("Modem Settings")
-	if not settings.enabled or not settings.company:
-		return None  # stays Pending until Modem Settings is filled in
+	if not settings.enabled:
+		return None
+	books = site.posts_to_accounts(settings)
 
 	txn = frappe.get_doc("Modem Message", name)
 	if txn.status in DONE and not force:
@@ -86,12 +90,23 @@ def process_transaction(name: str, force: bool = False):
 			_save(txn)
 			return txn
 
+		_save(txn)  # a payment counts what its messages say, so they are on file first
+		payments.settle(txn)
+		deliveries.message_received(txn)
+		# whatever happens to the accounts below, the customer's payment stands
+		frappe.db.savepoint("modem_txn")
+
+		txn.error = None
+		if not books or not settings.company:
+			txn.status = "Pending" if books else KEPT  # Pending until a company is set
+			_save(txn)
+			return txn
+
 		classify(txn, settings, source)
 		if txn.status == "Ignored":
 			_save(txn)
 			return txn
 
-		txn.error = None
 		if bank.enabled(settings):
 			bank.record(txn, source, settings)
 			if _match_existing(txn, settings, source):
@@ -215,7 +230,7 @@ def _fill_from(txn, parsed, settings):
 			"transaction_date": transaction_date(parsed.transaction_datetime, txn.received_at),
 		}
 	)
-	if parsed.counterparty_bank:
+	if parsed.counterparty_bank and site.has_erpnext():
 		txn.counterparty_bank = ensure_bank(parsed.counterparty_bank)
 
 
@@ -287,6 +302,13 @@ def classify(txn, settings, source):
 	txn.party_type = txn.party = txn.offset_account = None
 	txn.is_transfer = 0
 	txn.posting_mode = settings.default_posting_mode or "Journal Entry"
+
+	if target := payments.books_target(txn):
+		if target.company == settings.company:
+			txn.party_type, txn.party = "Customer", target.customer
+			txn.offset_account = _default_account(txn, settings)
+			txn.posting_mode = "Payment Entry"
+			return
 
 	rule = match_rule(txn)
 	if rule:
@@ -613,6 +635,8 @@ def post(txn, settings, source):
 
 	create_party_bank_account(txn)
 	txn.status = "Posted"
+	if is_draft("Journal Entry", txn.journal_entry) or is_draft("Payment Entry", txn.payment_entry):
+		txn.error = _("Its entry is a draft until someone approves it.")
 
 
 def _party_in_company_currency(txn, settings, source) -> bool:
@@ -816,9 +840,14 @@ def _finish(doc, settings):
 	if doc.doctype == "Journal Entry":
 		_convert_rows(doc, doc.flags.source_account)
 	doc.insert(ignore_permissions=True)
-	if cint(settings.submit_entries):
+	# where the site has people approve these, a message does not get to skip them
+	if cint(settings.submit_entries) and not get_workflow_name(doc.doctype):
 		doc.submit()
 	return doc.name
+
+
+def is_draft(doctype: str, name: str | None) -> bool:
+	return bool(name) and frappe.db.get_value(doctype, name, "docstatus") == 0
 
 
 def make_journal_entry(txn, settings, source):
@@ -870,7 +899,10 @@ def make_charges_entry(txn, settings, source):
 def make_payment_entry(txn, settings, source):
 	from erpnext.accounts.party import get_party_account
 
-	party_account = get_party_account(txn.party_type, txn.party, settings.company)
+	invoice = payments.books_target(txn)
+	party_account = (invoice and invoice.debit_to) or get_party_account(
+		txn.party_type, txn.party, settings.company
+	)
 	pe = frappe.new_doc("Payment Entry")
 	pe.payment_type = "Receive" if txn.direction == IN else "Pay"
 	pe.company = settings.company
@@ -892,6 +924,15 @@ def make_payment_entry(txn, settings, source):
 	pe.flags.ignore_permissions = True
 	pe.setup_party_account_field()
 	pe.set_missing_values()
+	if invoice and invoice.customer == txn.party and invoice.outstanding > 0:
+		pe.append(
+			"references",
+			{
+				"reference_doctype": invoice.doctype,
+				"reference_name": invoice.name,
+				"allocated_amount": min(flt(txn.amount, 2), invoice.outstanding),
+			},
+		)
 	txn.offset_account = party_account
 	return _finish(pe, settings)
 
@@ -1008,7 +1049,7 @@ def get_or_create_party(party_type, name, phone, settings):
 
 
 def ensure_bank(bank_name: str | None) -> str | None:
-	if not bank_name:
+	if not bank_name or not site.has_erpnext():
 		return None
 	bank_name = bank_name.strip()[:140]
 	if frappe.db.exists("Bank", bank_name):

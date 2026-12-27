@@ -13,6 +13,13 @@
   "bank",
   "bank_account",
   "account_mask",
+  "pay_section",
+  "takes_payments",
+  "pay_method",
+  "pay_number",
+  "cb_pay",
+  "pay_name",
+  "pay_account",
   "filter_section",
   "senders",
   "column_break_2",
@@ -83,6 +90,50 @@
    "label": "Your Account Number (or Last Digits)"
   },
   {
+   "fieldname": "pay_section",
+   "fieldtype": "Section Break",
+   "label": "Taking Payments",
+   "description": "What customers are told when a payment is asked for."
+  },
+  {
+   "fieldname": "takes_payments",
+   "fieldtype": "Check",
+   "label": "Customers Can Pay Here"
+  },
+  {
+   "fieldname": "pay_method",
+   "fieldtype": "Select",
+   "label": "How They Pay",
+   "options": "Buy Goods Till\nPaybill\nSend Money\nPochi La Biashara",
+   "default": "Buy Goods Till",
+   "depends_on": "takes_payments"
+  },
+  {
+   "fieldname": "pay_number",
+   "fieldtype": "Data",
+   "label": "Till, Paybill or Phone Number",
+   "depends_on": "takes_payments",
+   "mandatory_depends_on": "takes_payments"
+  },
+  {
+   "fieldname": "cb_pay",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "pay_name",
+   "fieldtype": "Data",
+   "label": "Name M-Pesa Shows",
+   "depends_on": "takes_payments",
+   "description": "So the customer can check they are paying the right place."
+  },
+  {
+   "fieldname": "pay_account",
+   "fieldtype": "Data",
+   "label": "Fixed Account Number",
+   "depends_on": "eval:doc.takes_payments && doc.pay_method=='Paybill'",
+   "description": "For a bank's paybill: your bank account number. Empty: each payment gets its own account number, which matches it exactly."
+  },
+  {
    "fieldname": "filter_section",
    "fieldtype": "Section Break",
    "label": "Which Messages Belong to This Source"
@@ -136,7 +187,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-10-26 18:00:00.000000",
+ "modified": "2026-12-27 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Modem",
  "name": "Modem Source",
@@ -171,6 +222,11 @@
    "read": 1,
    "report": 1,
    "role": "Accounts User"
+  },
+  {
+   "role": "Modem User",
+   "read": 1,
+   "report": 1
   }
  ],
  "sort_field": "modified",

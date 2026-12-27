@@ -7,11 +7,17 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from modem import site
 from modem.parsers import PARSER_CUSTOM
 
 
 class ModemSource(Document):
 	def validate(self):
+		self.validate_paying()
+		if not site.has_erpnext():
+			self.validate_senders()
+			self.validate_patterns()
+			return
 		self.validate_account()
 		self.validate_senders()
 		self.validate_patterns()
@@ -24,7 +30,7 @@ class ModemSource(Document):
 		frappe.cache.delete_value("modem:sources")
 
 	def validate_account(self):
-		if self.enabled and not self.account:
+		if self.enabled and not self.account and site.posts_to_accounts():
 			frappe.throw(_("Set the Ledger Account before enabling this source."))
 		if not self.account:
 			return
@@ -47,6 +53,13 @@ class ModemSource(Document):
 				indicator="orange",
 				alert=True,
 			)
+
+	def validate_paying(self):
+		if not self.takes_payments:
+			return
+		self.pay_number = re.sub(r"[\s-]", "", self.pay_number or "")
+		if not re.fullmatch(r"\+?\d{5,13}", self.pay_number):
+			frappe.throw(_("Enter the till, paybill or phone number customers pay, in digits."))
 
 	def validate_senders(self):
 		seen = set()

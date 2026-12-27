@@ -2,20 +2,44 @@ app_name = "modem"
 app_title = "Modem"
 app_publisher = "Sol"
 app_description = (
-	"Bank and M-PESA SMS alerts, from a phone or a GSM modem, recorded in ERPNext as Bank Transactions, "
-	"matched to the entries already in the books or posted as Payment and Journal Entries"
+	"M-PESA and bank payments, confirmed from the SMS on a phone or GSM modem. Asks customers for payments, "
+	"tells your websites when they arrive, and can record them in ERPNext"
 )
 app_email = "cursor953@gmail.com"
 app_license = "mit"
+add_to_apps_screen = [
+	{
+		"name": "modem",
+		"logo": "/assets/modem/images/modem.svg",
+		"title": "Modem",
+		"route": "/app/modem-money",
+		"has_permission": "modem.site.may_open",
+	}
+]
 
-required_apps = ["erpnext"]
+# ERPNext is optional: with it, messages can also become entries in the accounts.
+required_apps = []
 
 after_install = "modem.install.after_install"
 after_migrate = "modem.install.after_migrate"
 
+website_route_rules = [{"from_route": "/lipa/<payment>", "to_route": "lipa"}]
+
+# only loaded where these exist
+doctype_js = {
+	"Sales Invoice": "public/js/ask_for_payment.js",
+	"Sales Order": "public/js/ask_for_payment.js",
+}
+
+default_log_clearing_doctypes = {"Modem Delivery": 90}
+
 scheduler_events = {
+	"cron": {
+		"* * * * *": ["modem.deliveries.send_waiting", "modem.payments.expire_payments"],
+	},
 	"hourly": [
 		"modem.posting.process_pending",
+		"modem.bank.look_again",
 	],
 }
 

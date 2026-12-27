@@ -212,3 +212,68 @@ class TestBank(PostingCase):
 		self.assertEqual(msg.status, "Posted", msg.error)
 		bt = frappe.get_doc("Bank Transaction", msg.bank_transaction)
 		self.assertEqual((flt(bt.deposit), flt(bt.unallocated_amount)), (40.0, 0.0))
+
+	# ── a petty cash phone: people enter the spending, Modem checks it against the phone ──
+	def spent(self, amount, submit=True):
+		"""What someone in accounts enters: the amount paid, not the fee."""
+		je = frappe.new_doc("Journal Entry")
+		je.update({"company": self.company, "posting_date": "2025-10-21", "voucher_type": "Journal Entry"})
+		expense = frappe.db.get_single_value("Modem Settings", "default_expense_account")
+		je.append("accounts", {"account": expense, "debit_in_account_currency": amount})
+		je.append("accounts", {"account": self.mpesa, "credit_in_account_currency": amount})
+		je.insert(ignore_permissions=True)
+		if submit:
+			je.submit()
+		return je.name
+
+	def paid_till(self, message=TILL):
+		self.send((MPESA, message))
+		return self.txn("TJK3CDE4FG")
+
+	def look_again(self):
+		from unittest import mock
+
+		from modem import bank
+
+		with mock.patch("frappe.db.commit"), mock.patch.object(bank, "LOOK_BACK_DAYS", 5000):
+			bank.look_again()
+
+	def test_spending_entered_after_the_message_is_matched_within_the_hour(self):
+		frappe.db.set_single_value("Modem Settings", "auto_post", 0)
+		self._clear_caches()
+		msg = self.paid_till()
+		self.assertEqual(msg.status, "Unmatched")
+		entry = self.spent(msg.amount)
+		self.look_again()
+		msg.reload()
+		self.assertEqual((msg.status, msg.matched_voucher), ("Matched", entry))
+
+	def test_the_mpesa_fee_left_out_of_an_entry_does_not_stop_the_match(self):
+		frappe.db.set_single_value("Modem Settings", "auto_post", 0)
+		self._clear_caches()
+		msg = self.paid_till(TILL.replace("cost, Ksh0.00", "cost, Ksh7.00"))
+		entry = self.spent(msg.amount)
+		self.look_again()
+		msg.reload()
+		self.assertEqual((msg.status, msg.matched_voucher), ("Matched", entry))
+		self.assertIn("7", msg.error)
+
+	def test_entries_wait_for_approval_where_the_site_approves_them(self):
+		from unittest import mock
+
+		with mock.patch("modem.posting.get_workflow_name", return_value="Journal Entry"):
+			msg = self.paid_till()
+		self.assertEqual(frappe.db.get_value("Journal Entry", msg.journal_entry, "docstatus"), 0)
+		self.assertTrue(msg.error)
+		frappe.get_doc("Journal Entry", msg.journal_entry).submit()
+		self.look_again()
+		msg.reload()
+		self.assertFalse(msg.error)
+		self.assertEqual(self.bt(msg.bank_transaction).status, "Reconciled")
+
+	def test_the_fee_is_posted_for_you_when_modem_may_make_entries(self):
+		entry = self.spent(350)
+		msg = self.paid_till(TILL.replace("cost, Ksh0.00", "cost, Ksh7.00"))
+		self.assertEqual((msg.status, msg.matched_voucher), ("Matched", entry))
+		self.assertEqual(_gl(msg.charges_entry).get(self.mpesa), -7.0)
+		self.assertEqual(flt(self.bt(msg.bank_transaction).unallocated_amount), 0)

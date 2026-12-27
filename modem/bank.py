@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
-from frappe.utils import add_days, cint, flt, getdate
+from frappe.utils import add_days, cint, flt, getdate, today
 
+from modem import site
 from modem.parsers import IN
 from modem.parsers.base import LOANS
 
+LOOK_BACK_DAYS = 45
 VOUCHER_FIELDS = (
 	("journal_entry", "Journal Entry"),
 	("payment_entry", "Payment Entry"),
@@ -116,6 +118,8 @@ def candidates(msg, source, settings) -> list[dict]:
 	"""Submitted, uncleared entries on the source's account for the same money, best first."""
 	gl = source.account
 	amount = movement(msg)
+	# people enter what they paid, not the M-Pesa fee on top: 500 for a message that moved 507
+	bare = flt(msg.amount, 2) if msg.direction != IN and msg.transaction_type not in LOANS else amount
 	if not gl or amount <= 0 or not msg.transaction_date:
 		return []
 	day = getdate(msg.transaction_date)
@@ -134,12 +138,12 @@ def candidates(msg, source, settings) -> list[dict]:
 	if deposit:
 		pe_filters.update({"paid_to": gl, "received_amount": amount})
 	else:
-		pe_filters.update({"paid_from": gl, "paid_amount": amount})
+		pe_filters.update({"paid_from": gl, "paid_amount": ["in", [amount, bare]]})
 	taken = _allocated("Payment Entry")
 	for pe in frappe.get_all(
 		"Payment Entry",
 		filters=pe_filters,
-		fields=["name", "posting_date", "reference_no", "party_type", "party", "party_name"],
+		fields=["name", "posting_date", "reference_no", "party_type", "party", "party_name", "paid_amount"],
 	):
 		if pe.name in taken or pe.name in ours:
 			continue
@@ -152,14 +156,15 @@ def candidates(msg, source, settings) -> list[dict]:
 				"party_type": pe.party_type,
 				"party": pe.party,
 				"party_name": pe.party_name or pe.party,
-				"amount": amount,
+				"amount": amount if deposit else flt(pe.paid_amount, 2),
 			}
 		)
 
 	taken = _allocated("Journal Entry")
 	rows = frappe.db.sql(
 		"""
-		select je.name, je.posting_date, je.cheque_no, je.pay_to_recd_from
+		select je.name, je.posting_date, je.cheque_no, je.pay_to_recd_from,
+			abs(sum(jea.debit_in_account_currency - jea.credit_in_account_currency)) as moved
 		from `tabJournal Entry` je
 		join `tabJournal Entry Account` jea on jea.parent = je.name
 		where je.docstatus = 1 and je.company = %(company)s
@@ -167,8 +172,9 @@ def candidates(msg, source, settings) -> list[dict]:
 			and je.clearance_date is null
 			and jea.account = %(gl)s
 		group by je.name, je.posting_date, je.cheque_no, je.pay_to_recd_from
-		having abs(sum(if(%(deposit)s, jea.debit_in_account_currency, jea.credit_in_account_currency)
-			- if(%(deposit)s, jea.credit_in_account_currency, jea.debit_in_account_currency)) - %(amount)s) < 0.005
+		having round(sum(if(%(deposit)s, jea.debit_in_account_currency, jea.credit_in_account_currency)
+			- if(%(deposit)s, jea.credit_in_account_currency, jea.debit_in_account_currency)), 2)
+			in (%(amount)s, %(bare)s)
 		""",
 		{
 			"company": settings.company,
@@ -176,6 +182,7 @@ def candidates(msg, source, settings) -> list[dict]:
 			"to": window[1],
 			"gl": gl,
 			"amount": amount,
+			"bare": bare,
 			"deposit": 1 if deposit else 0,
 		},
 		as_dict=True,
@@ -192,7 +199,7 @@ def candidates(msg, source, settings) -> list[dict]:
 				"party_type": None,
 				"party": None,
 				"party_name": je.pay_to_recd_from,
-				"amount": amount,
+				"amount": flt(je.moved, 2),
 			}
 		)
 
@@ -308,6 +315,63 @@ def match(msg, source, settings, voucher: dict) -> None:
 	msg.matched_voucher_type, msg.matched_voucher = voucher["doctype"], voucher["name"]
 	msg.status = "Matched"
 	msg.error = None
+	fee = flt(movement(msg) - voucher_amount(voucher["doctype"], voucher["name"], source.account), 2)
+	if fee > 0 and fee == flt(msg.charges, 2):
+		_add_fee(msg, source, settings, fee)
+
+
+def _add_fee(msg, source, settings, fee: float):
+	"""The matched entry left out the M-Pesa fee, so the account would drift from the phone by it."""
+	from modem.posting import is_draft, make_charges_entry
+
+	if not cint(settings.auto_post) or not settings.charges_account:
+		msg.error = _("The entry leaves out the {0} fee.").format(fee)
+		return
+	msg.charges_entry = make_charges_entry(msg, settings, source)
+	if is_draft("Journal Entry", msg.charges_entry):
+		msg.error = _("The {0} fee is a draft entry until someone approves it.").format(fee)
+	else:
+		settle(msg, source, settings)
+
+
+def look_again():
+	"""Hourly: people often enter a payment after its message came, or approve an entry later."""
+	settings = frappe.get_cached_doc("Modem Settings")
+	if not settings.enabled or not enabled(settings) or not site.posts_to_accounts(settings):
+		return
+	from modem.posting import _match_existing, _save
+
+	since = add_days(today(), -LOOK_BACK_DAYS)
+	waiting = frappe.get_all(
+		"Modem Message",
+		filters={"status": "Unmatched", "transaction_date": [">=", since]},
+		pluck="name",
+		order_by="transaction_date asc",
+	)
+	drafts = frappe.get_all(
+		"Modem Message",
+		filters={
+			"status": ["in", ["Posted", "Matched"]],
+			"error": ["is", "set"],
+			"transaction_date": [">=", since],
+		},
+		pluck="name",
+	)
+	for name in waiting + drafts:
+		frappe.db.savepoint("modem_again")
+		try:
+			msg = frappe.get_doc("Modem Message", name)
+			source = frappe.get_cached_doc("Modem Source", msg.source)
+			if msg.status == "Unmatched":
+				changed = _match_existing(msg, settings, source)
+			elif changed := settle(msg, source, settings):
+				msg.error = None
+			if changed:
+				_save(msg)
+		except Exception:
+			frappe.db.rollback(save_point="modem_again")
+			frappe.log_error(title=f"Modem: {name} could not be matched again")
+		frappe.db.commit()
 
 
 # ---------------------------------------------------------------------------

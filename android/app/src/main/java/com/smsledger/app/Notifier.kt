@@ -12,7 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
-/** "3 messages sent to ERPNext", with the first lines of each, after a sync. */
+/** "3 messages sent to your site", with the first lines of each, after a sync. */
 object Notifier {
     private const val CHANNEL = "recorded"
     private const val ID = 1
@@ -22,7 +22,7 @@ object Notifier {
         if (messages.isEmpty() || !Prefs(ctx).notify || !allowed(ctx)) return
         ensureChannel(ctx)
         val lines = messages.takeLast(5).map { line(it) }
-        val title = "${messages.size} message${if (messages.size == 1) "" else "s"} sent to ERPNext"
+        val title = "${messages.size} message${if (messages.size == 1) "" else "s"} sent to your site"
         val open = PendingIntent.getActivity(
             ctx, 0,
             Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, R.id.tab_activity),

@@ -1,27 +1,69 @@
 # Modem
 
-Reads M-PESA and bank SMS alerts (KCB and any other bank) from an Android phone or a GSM modem, records
-each one as an ERPNext **Bank Transaction**, and reconciles it: against an entry already in the books when
-there is one, or against a Journal / Payment Entry it creates. The money moving through your wallets and
-bank accounts then shows up in Profit and Loss, the General Ledger and Bank Reconciliation without typing.
+Knows when you are paid, from the SMS that says so. An Android phone or a GSM modem passes on the M-PESA
+and bank messages you already receive; Modem reads each one, settles the payment it belongs to, and tells
+your website, shop or app. Works on **any Frappe site** (v15, v16). Where ERPNext is installed it can also
+keep the books.
 
-```
-Android phone ─┐
-               ├──▶ modem.api.ingest ──▶ Modem Message
-GSM modem ─────┘    (bridge/)                │ parse, de-duplicate, classify (rules → transfers → defaults)
-                                             ▼
-                                   Bank Transaction (submitted)
-                                             │
-                    ┌────────────────────────┴─────────────────────────┐
-         an uncleared entry matches                              nothing matches
-         (same amount, ± match window)                                  │
-                    │                                   auto-create on? ─┴─ off → Unmatched (you decide)
-                    ▼                                                    ▼
-                 Matched                              Journal Entry / Payment Entry → Posted
-                    └──────────── Bank Transaction reconciled ───────────┘
+- **Ask for a payment**: an amount, what it is for, and a link the customer opens to see where to pay.
+  The page turns to *Payment received* by itself.
+- **Any website can use it**: a small API with a key, and signed calls back when money arrives, in Modem's
+  own format or exactly as Daraja sends a C2B confirmation.
+- **The accounts** (optional, ERPNext): each message becomes a Bank Transaction, matched to an entry already
+  in the books or to one Modem makes.
+
+## Instead of Daraja?
+
+It replaces Daraja for *knowing a payment came*: no shortcode approval, no credentials, any till, paybill or
+phone number whose messages reach you. Know the difference before you switch:
+
+| | Daraja | Modem |
+|---|---|---|
+| Prompt on the customer's phone (STK push) | Yes | No, an SMS cannot start one. The customer pays from the M-PESA menu |
+| Told of a payment | By Safaricom | When the SMS reaches your phone, usually seconds |
+| Needs | Approved shortcode and keys | A phone or modem that stays on, with signal and data |
+| If it is offline | Not affected | Payments confirm late, when it is back. None are lost while the SMS is on the phone |
+
+Trust is the phone's: whoever holds a connected phone's key can report a payment. Give each phone its own
+key (**Connect a phone**), and disable its user if it is lost.
+
+## How a payment is matched
+
+1. The **M-PESA code** the customer typed on the pay page (for the exact amount).
+2. The **account number** on a paybill payment: each payment gets its own. Part payments add up.
+3. The customer's **phone and the exact amount**, when only one waiting payment fits.
+
+Anything less certain is left for a person (**Use for a payment**). One message settles one payment. Money
+that comes up to a week after a payment expired still settles it, and a reversal takes it back.
+
+## API for websites
+
+*Modem, Connect, Connect a website* gives a key. Send it as `X-Modem-Key`, from your server only.
+
+```bash
+curl -X POST https://<site>/api/method/modem.pay.create \
+  -H "X-Modem-Key: <key>" -H "Content-Type: application/json" \
+  -d '{"amount": 1500, "id": "order-77", "phone": "0712345678", "description": "Order 77",
+       "return_url": "https://shop.example.com/thanks"}'
 ```
 
-Works on ERPNext v15 and v16.
+The answer (under `message`) has `payment`, `status`, `pay_url` to send the customer to, and `pay_to` if you
+draw your own page. The same `id` twice gives the same payment, so a retry is safe.
+`modem.pay.status` and `modem.pay.cancel` take `payment` or `id`.
+
+Give a **callback address** to be told instead of asking. Each call carries
+`X-Modem-Signature: t=<unix time>,v1=<hex>`, where `v1` is HMAC-SHA256 of `<t>.<body>` with the signing secret:
+
+```python
+t, v1 = (part.split("=", 1)[1] for part in header.split(","))
+good = hmac.compare_digest(v1, hmac.new(secret, f"{t}.{body}".encode(), "sha256").hexdigest())
+```
+
+Calls that fail are tried again for two days (*Deliveries to websites* in the page's menu). With the format set
+to **Daraja C2B** and *Every payment received*, an app that already takes Safaricom's confirmation needs only
+a new address; `OrgAccountBalance` is always empty.
+
+Another app on the same site can use the hook `modem_payment_changed = ["app.path.method"]`, called with the payment.
 
 ## Install
 
@@ -32,7 +74,10 @@ bench --site <site> install-app modem
 bench --site <site> migrate
 ```
 
-Installing creates a **Modem Device** role and two disabled starter sources: **M-Pesa** and **KCB**.
+Installing creates the roles **Modem Device** (phones) and **Modem User** (staff who ask for payments and
+watch them arrive), and two disabled starter sources: **M-Pesa** and **KCB**.
+
+Then open **Modem** and go to **Connect**: turn on a source and say how customers pay there, and connect a phone.
 
 ### Moving from SMS Ledger
 
@@ -68,8 +113,22 @@ paths are mapped to Modem. Then:
    - Another bank: add a source with parser **Bank Alert**, its sender ID and keywords. If its wording
      isn't understood, add a regex under **Custom Patterns** (named groups: `amount` required; `reference`,
      `party`, `phone`, `account`, `bank`, `balance`, `charges`, `date`, `time` optional).
-4. **Device user.** Create a User (e.g. `sms-device@yourco.com`), give it only the **Modem Device**
-   role, then *Settings → API Access → Generate Keys*. Put the key and secret in the phone app.
+4. **Phone.** *Modem, Connect, Connect a phone* makes its user and shows the key and secret for the app.
+
+Sites that had Modem before keep recording in the accounts; *Modem Settings, Record In ERPNext Accounts* turns it off.
+
+### A petty cash phone
+
+For a phone whose spending people enter themselves, so Modem checks the books instead of writing them:
+
+- Set the source's account to the petty cash ledger account, and turn off *Create Entries When Nothing Matches*.
+- Each SMS then waits under **Needs you** until its entry exists. Entries made up to 45 days later are found within
+  the hour, also when they leave out the M-PESA fee (the message then says so; post the fee yourself).
+- The card compares the phone's balance with the ledger: **Books agree**, or **Books say** another amount.
+- Cash taken out at an agent leaves the phone; what it is then spent on sends no SMS.
+
+Where the site has an approval workflow on Journal or Payment Entries, whatever Modem makes stays a draft until
+someone approves it.
 
 ## Matching (automatic reconciliation)
 
@@ -82,10 +141,9 @@ becomes **Matched**; two equally likely ones (say two customers paying the same 
 
 ## The Modem page
 
-*Modem* in the sidebar opens a dashboard: money in, money out, charges and what needs you this period, a
-daily chart, the phones and modems and when each was last heard from, one card per source, and the
-message feed with tabs (Needs you, Matched, Created, Set aside, All). From a row you can match it to an
-entry, create the entry, or set it aside.
+At `/app/modem-money`. Each account is a SIM card with its latest balance. **Money** is every message, by day, and
+what needs a person; **Payments** is who has been asked and who has paid; **Connect** sets up pay numbers, phones
+and websites.
 
 ## How messages are posted
 
@@ -144,7 +202,8 @@ error; fix and click **Process**). To override one message, tick *Use My Party a
 save and **Re-process**. Re-processing cancels the entries and the Bank Transaction made earlier;
 **Set Aside** cancels the Bank Transaction.
 
-An hourly job picks up anything still `Pending`.
+`Recorded` is for sites that do not keep accounts here. An hourly job picks up anything still `Pending`, and looks
+again for entries made or approved since.
 
 ## Phone app
 
@@ -166,7 +225,10 @@ offline and fetches the sender filters from the site. Setup: `bridge/README.md`.
 cd apps/modem && python -m unittest modem.tests.test_parsers -v
 python -m unittest bridge/test_modem_bridge.py -v
 
-# SMS in through the phone API, entries out, on a site with ERPNext
+# payments, on any site
+bench --site <site> run-tests --module modem.tests.test_payments
+
+# everything, on a site with ERPNext
 bench --site <site> run-tests --app modem
 ```
 

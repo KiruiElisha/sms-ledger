@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0d4f3e">
+<title>{% if payment %}Pay {{ (business or "") | e }}{% else %}Payment not found{% endif %}</title>
+<style>
+@font-face{font-family:Display;src:url(/assets/modem/fonts/bricolage-grotesque.woff2) format("woff2");font-weight:200 800;font-display:swap}
+:root{--sim:#0d4f3e;--ink:#10231d;--soft:#566a63;--line:#d8e1dd;--gold:#e2b13c;--in:#0a8754;--bad:#b3372a}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#edf2f0;color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:440px;margin:0 auto;min-height:100vh;min-height:100dvh;background:#fff;display:flex;flex-direction:column}
+.top{background:var(--sim);color:#f3faf6;padding:24px 24px 26px;clip-path:polygon(0 0,calc(100% - 46px) 0,100% 46px,100% 100%,0 100%)}
+.top p{margin:0;padding-right:40px}
+.amount{font:600 52px/1.05 Display,system-ui,sans-serif;letter-spacing:-.025em;margin:16px 0 6px;overflow-wrap:anywhere}
+.amount small{font-size:20px;letter-spacing:0;margin-right:6px;opacity:.85}
+.body{padding:24px;flex:1}
+h2{font:600 20px/1.3 Display,system-ui,sans-serif;margin:0 0 14px}
+.switch{display:flex;gap:8px;margin:0 0 20px;flex-wrap:wrap}
+.switch button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:9px 13px;font:inherit;color:var(--ink)}
+.switch button[aria-pressed=true]{border-color:var(--sim);background:var(--sim);color:#fff}
+ol{list-style:none;margin:0;padding:0;counter-reset:s}
+li{counter-increment:s;display:grid;grid-template-columns:30px 1fr auto;gap:2px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+li:before{content:counter(s);color:var(--soft);font-variant-numeric:tabular-nums;grid-row:span 2;align-self:center}
+li.one:before{grid-row:auto}
+li span{color:var(--soft);font-size:14px;grid-column:2}
+li b{font-size:21px;font-weight:650;letter-spacing:.02em;font-variant-numeric:tabular-nums;grid-column:2;overflow-wrap:anywhere;line-height:1.25}
+li.one b{font-size:17px;letter-spacing:0;font-weight:600}
+li button{grid-column:3;grid-row:1/span 2;border:1px solid var(--line);background:#fff;border-radius:8px;padding:9px 14px;font:inherit;font-size:15px;color:var(--ink);min-width:78px}
+.name{margin:14px 0 0;color:var(--soft)}
+.wait{display:flex;gap:14px;align-items:center;margin:26px 0 0;padding:16px;border-radius:12px;background:#fdf1d3;color:#6d4600}
+.bars{display:flex;align-items:flex-end;gap:3px;height:20px;flex:none}
+.bars i{width:4px;background:currentColor;border-radius:1px;animation:b 1.6s infinite}
+.bars i:nth-child(1){height:6px}.bars i:nth-child(2){height:10px;animation-delay:.2s}.bars i:nth-child(3){height:15px;animation-delay:.4s}.bars i:nth-child(4){height:20px;animation-delay:.6s}
+@keyframes b{0%,70%,100%{opacity:1}35%{opacity:.25}}
+details{margin-top:22px}
+summary{cursor:pointer;color:var(--sim);font-weight:600;padding:8px 0}
+form{display:flex;gap:8px;margin-top:8px}
+input{flex:1;min-width:0;border:1px solid #9fb1aa;border-radius:8px;padding:12px;font:inherit;font-size:18px;letter-spacing:.06em;text-transform:uppercase}
+input::placeholder{color:#8b9a94}
+.go{border:0;background:var(--sim);color:#fff;border-radius:8px;padding:12px 18px;font:inherit;font-weight:600;text-decoration:none;display:inline-block}
+.say{margin:10px 0 0;min-height:24px}
+.say.bad{color:var(--bad)}
+.end{flex:1;padding:24px;display:flex;flex-direction:column;justify-content:center}
+.end h1{font:600 38px/1.1 Display,system-ui,sans-serif;letter-spacing:-.02em;margin:18px 0 8px}
+.end p{margin:0 0 24px;color:var(--soft);max-width:34ch}
+.end .go{align-self:flex-start}
+.tick{width:76px;height:76px}
+.tick path{stroke-dasharray:60;animation:t .5s ease-out both}
+@keyframes t{from{stroke-dashoffset:60}}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+{% if not payment %}
+	<div class="end"><h1>We can’t find this payment</h1><p>Check the link you were sent, or ask for a new one.</p></div>
+{% else %}
+	<div id="open" {% if payment.status not in ("Waiting", "Part Paid", "Expired") %}hidden{% endif %}>
+		<div class="top">
+			<p>{% if payment.part_paid %}Left to pay{% else %}Pay{% endif %}{% if business %} {{ "to" if payment.part_paid else "" }} <strong>{{ business | e }}</strong>{% endif %}</p>
+			<div class="amount"><small>{{ payment.currency | e }}</small>{{ payment.amount | e }}</div>
+			{% if payment.description %}<p>{{ payment.description | e }}</p>{% endif %}
+		</div>
+		<div class="body">
+			{% if not ways %}
+			<h2>No number to pay yet</h2><p>{{ (business or "The business") | e }} has not said where to pay. Ask them for a till or paybill number.</p>
+			{% else %}
+			<h2>In your M-PESA menu</h2>
+			{% if ways | length > 1 %}
+			<div class="switch">{% for way in ways %}<button type="button" data-way="{{ loop.index0 }}" aria-pressed="{{ "true" if loop.first else "false" }}">{{ way.method | e }}</button>{% endfor %}</div>
+			{% endif %}
+			{% for way in ways %}
+			<div class="way" {% if not loop.first %}hidden{% endif %}>
+				<ol>
+					<li class="one"><b>{{ way.menu | join(", then ") | e }}</b></li>
+					<li><span>{{ way.number_label | e }}</span><b>{{ way.number | e }}</b><button type="button" data-copy="{{ way.number | e }}">Copy</button></li>
+					{% if way.account %}<li><span>Account number</span><b>{{ way.account | e }}</b><button type="button" data-copy="{{ way.account | e }}">Copy</button></li>{% endif %}
+					<li><span>Amount</span><b>{{ payment.amount | e }}</b><button type="button" data-copy="{{ payment.plain_amount | e }}">Copy</button></li>
+					<li class="one"><b>Your M-PESA PIN</b></li>
+				</ol>
+				{% if way.name %}<p class="name">M-PESA will show the name <strong>{{ way.name | e }}</strong>.</p>{% endif %}
+			</div>
+			{% endfor %}
+			<div class="wait" role="status"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="wait">Waiting for your payment. Keep this page open.</span></div>
+			<details>
+				<summary>I have paid, but this page has not changed</summary>
+				<form id="code"><input name="code" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TJK1ABC2DE" aria-label="M-PESA code" required><button class="go">Check code</button></form>
+				<p class="say" id="say" role="status">The code is at the start of the SMS M-PESA sent you.</p>
+			</details>
+			{% endif %}
+		</div>
+	</div>
+	<div id="paid" class="end" {% if payment.status != "Paid" %}hidden{% endif %}>
+		<svg class="tick" viewBox="0 0 76 76" aria-hidden="true"><path d="M0 0H56L76 20V76H0Z" fill="#0d4f3e" style="stroke-dasharray:none;animation:none"/><path d="m21 40 12 12 22-25" fill="none" stroke="#e2b13c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+		<h1>Payment received</h1>
+		<p>Thank you.{% if business %} {{ business | e }} has been told.{% endif %}</p>
+		{% if payment.return_url %}<a class="go" href="{{ payment.return_url | e }}">Continue</a>{% endif %}
+	</div>
+	<div id="closed" class="end" {% if payment.status not in ("Cancelled", "Reversed") %}hidden{% endif %}>
+		<h1>This payment is closed</h1><p>Please don’t pay it. Ask {{ (business or "the business") | e }} for a new link.</p>
+	</div>
+	<script>
+	(function () {
+		var id = {{ payment.name | tojson }}, left = {{ payment.left | tojson }}, at = {{ payment.status | tojson }}, timer;
+		var $ = function (q) { return document.querySelector(q); };
+		var all = function (q) { return Array.prototype.slice.call(document.querySelectorAll(q)); };
+		function show(status) {
+			$("#open").hidden = ["Waiting", "Part Paid", "Expired"].indexOf(status) < 0;
+			$("#paid").hidden = status !== "Paid";
+			$("#closed").hidden = ["Cancelled", "Reversed"].indexOf(status) < 0;
+		}
+		function ask() {
+			clearTimeout(timer);
+			fetch("/api/method/modem.pay.look?payment=" + encodeURIComponent(id), { cache: "no-store" })
+				.then(function (r) { return r.json(); })
+				.then(function (r) {
+					var now = r.message || {};
+					if (now.status === "Part Paid" && now.left !== left) return location.reload();
+					if (now.status && now.status !== "Unknown") { show(now.status); at = now.status; }
+				})
+				.catch(function () {})
+				.then(function () { if (["Paid", "Cancelled"].indexOf(at) < 0) timer = setTimeout(ask, document.hidden ? 15000 : 4000); });
+		}
+		// back from the M-PESA menu: look at once
+		document.addEventListener("visibilitychange", function () { if (!document.hidden) ask(); });
+		timer = setTimeout(ask, 4000);
+
+		all("[data-copy]").forEach(function (b) {
+			b.onclick = function () {
+				var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1600); };
+				if (navigator.clipboard) return navigator.clipboard.writeText(b.dataset.copy).then(done);
+				var t = document.createElement("textarea"); t.value = b.dataset.copy; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); done();
+			};
+		});
+		all("[data-way]").forEach(function (b) {
+			b.onclick = function () {
+				all("[data-way]").forEach(function (o) { o.setAttribute("aria-pressed", o === b); });
+				all(".way").forEach(function (w, i) { w.hidden = String(i) !== b.dataset.way; });
+			};
+		});
+		var form = $("#code");
+		if (form) form.onsubmit = function (e) {
+			e.preventDefault();
+			var say = $("#say"), go = form.querySelector("button");
+			go.disabled = true; say.className = "say"; say.textContent = "Checking…";
+			fetch("/api/method/modem.pay.enter_code", {
+				method: "POST",
+				headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": {{ (csrf_token or "") | tojson }} },
+				body: JSON.stringify({ payment: id, code: form.code.value })
+			}).then(function (r) { if (r.status === 429) return { message: { ok: false, why: "Too many tries. Wait an hour, or ask for help." } }; return r.json(); })
+				.then(function (r) {
+					var a = r.message || { ok: false, why: "That did not go through. Try again." };
+					say.textContent = a.why; if (!a.ok) say.className = "say bad";
+					ask();
+				})
+				.catch(function () { say.className = "say bad"; say.textContent = "No connection. Try again."; })
+				.then(function () { go.disabled = false; });
+		};
+	})();
+	</script>
+{% endif %}
+</main>
+</body>
+</html>
