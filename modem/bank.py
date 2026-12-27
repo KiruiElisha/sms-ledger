@@ -18,6 +18,7 @@ from frappe import _
 from frappe.utils import add_days, cint, flt, getdate
 
 from modem.parsers import IN
+from modem.parsers.base import LOANS
 
 VOUCHER_FIELDS = (
 	("journal_entry", "Journal Entry"),
@@ -27,8 +28,11 @@ VOUCHER_FIELDS = (
 
 
 def movement(msg) -> float:
-	"""What the message moved on its own account: charges come out of the same account."""
+	"""What the message moved on its own account: charges come out of the same account, except a
+	loan's fee, which is added to what is owed."""
 	amount, charges = flt(msg.amount, 2), flt(msg.charges, 2)
+	if msg.transaction_type in LOANS:
+		return amount
 	return flt(amount - charges if msg.direction == IN else amount + charges, 2)
 
 

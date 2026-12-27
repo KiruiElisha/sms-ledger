@@ -25,6 +25,8 @@ AIRTIME = "Airtime"
 TRANSFER_IN = "Transfer In"
 TRANSFER_OUT = "Transfer Out"
 REVERSAL = "Reversal"
+LOAN_IN = "Loan Received"
+LOAN_OUT = "Loan Repayment"
 BANK_CREDIT = "Bank Credit"
 BANK_DEBIT = "Bank Debit"
 CUSTOM = "Custom"
@@ -40,10 +42,14 @@ TRANSACTION_TYPES = [
 	TRANSFER_IN,
 	TRANSFER_OUT,
 	REVERSAL,
+	LOAN_IN,
+	LOAN_OUT,
 	BANK_CREDIT,
 	BANK_DEBIT,
 	CUSTOM,
 ]
+
+LOANS = (LOAN_IN, LOAN_OUT)
 
 IN = "In"
 OUT = "Out"

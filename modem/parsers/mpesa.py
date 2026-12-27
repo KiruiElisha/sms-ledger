@@ -2,10 +2,11 @@
 
 Handles the common confirmation formats:
   received, send money, paybill, buy goods (till), agent withdrawal, agent
-  deposit, airtime, M-Shwari / KCB M-PESA / savings transfers, reversals.
+  deposit, airtime, M-Shwari / KCB M-PESA / savings transfers, reversals,
+  Fuliza (overdraft) draws and repayments.
 
 Anything without a transaction code + "Confirmed" (failed transactions,
-Fuliza notices, promos, balance queries) returns None and is ignored.
+Fuliza limit notices, promos, balance queries) returns None and is ignored.
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from .base import (
 	BUY_GOODS,
 	DEPOSIT,
 	IN,
+	LOAN_IN,
+	LOAN_OUT,
 	OUT,
 	PAYBILL,
 	RECEIVED,
@@ -66,6 +69,17 @@ AIRTIME_RE = re.compile(
 	r"(?:You\s*)?bought\s*" + KSH + NUM + r"\s*of\s*airtime(?:\s*for\s*(\+?\d{9,12}))?", F
 )
 
+# "Ksh 50.00 from your M-PESA has been used to fully pay your outstanding Fuliza M-PESA. ... Your M-PESA
+# balance is 950.00." Some months the message says "your Fuliza M-PESA" for the wallet as well.
+FULIZA_DRAW_RE = re.compile(
+	r"Fuliza\s*M-?PESA\s*amount\s*is\s*" + KSH + NUM + r"\.?\s*Access\s*Fee\s*charged\s*" + KSH + NUM, F
+)
+FULIZA_PAID_RE = re.compile(
+	KSH + NUM + r"\s*from\s*your\s*.{0,40}?used\s*to\s*(?:fully|partially)\s*pay\b", F
+)
+FULIZA_BALANCE_RE = re.compile(r"M-?PESA\s*balance\s*is\s*(?:Ksh|KES)?\s?" + NUM, F)
+FULIZA = "Fuliza"
+
 
 def parse(body: str) -> ParsedTransaction | None:
 	text = normalize_text(body)
@@ -93,6 +107,15 @@ def parse(body: str) -> ParsedTransaction | None:
 			transaction_datetime=txn_dt,
 			**kw,
 		)
+
+	if m := FULIZA_DRAW_RE.search(text):
+		charges = parse_amount(m.group(2))
+		return build(IN, LOAN_IN, m.group(1), counterparty=FULIZA)
+
+	if "fuliza" in text.lower() and (m := FULIZA_PAID_RE.search(text)):
+		left = FULIZA_BALANCE_RE.search(text)
+		balance = parse_amount(left.group(1)) if left else None
+		return build(OUT, LOAN_OUT, m.group(1), counterparty=FULIZA)
 
 	if m := REVERSAL_RE.search(text):
 		direction = IN if m.group(3).lower() == "credited" else OUT

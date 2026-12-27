@@ -19,6 +19,7 @@ from modem.parsers import IN, OUT, normalize_phone, parse_message
 from modem.parsers.base import (
 	AIRTIME,
 	DEPOSIT,
+	LOANS,
 	REVERSAL,
 	TRANSFER_IN,
 	TRANSFER_OUT,
@@ -28,6 +29,7 @@ from modem.parsers.base import (
 
 DONE = ("Posted", "Linked", "Matched")
 WAITING = ("Parsed", "Unmatched")
+LOAN_ACCOUNT_NAME = "Fuliza M-PESA"
 PARTY_NAME_FIELD = {"Customer": "customer_name", "Supplier": "supplier_name", "Employee": "employee_name"}
 
 
@@ -265,6 +267,8 @@ def duplicate_of(txn) -> str | None:
 			"reference": txn.reference,
 			"name": ["!=", txn.name],
 			"status": ["not in", ["Ignored", "Unparsed"]],
+			# a Fuliza draw carries the code of the payment it covered: two movements, not a duplicate
+			"transaction_type": txn.transaction_type if txn.transaction_type in LOANS else ["not in", LOANS],
 		},
 	)
 
@@ -309,7 +313,11 @@ def classify(txn, settings, source):
 	if txn.transaction_type == REVERSAL and txn.related_reference:
 		orig = frappe.db.get_value(
 			"Modem Message",
-			{"source": txn.source, "reference": txn.related_reference},
+			{
+				"source": txn.source,
+				"reference": txn.related_reference,
+				"transaction_type": ["not in", LOANS],
+			},
 			["offset_account", "party_type", "party", "is_transfer"],
 			as_dict=True,
 		)
@@ -329,6 +337,12 @@ def classify(txn, settings, source):
 		txn.offset_account = (
 			settings.default_expense_account if txn.direction == IN else settings.default_income_account
 		)
+		txn.posting_mode = "Journal Entry"
+		return
+
+	if txn.transaction_type in LOANS:
+		txn.is_transfer = 1  # borrowed or paid back: neither income nor spending
+		txn.offset_account = loan_account(settings)
 		txn.posting_mode = "Journal Entry"
 		return
 
@@ -358,6 +372,34 @@ def classify(txn, settings, source):
 
 def _default_account(txn, settings):
 	return settings.default_income_account if txn.direction == IN else settings.default_expense_account
+
+
+def loan_account(settings) -> str:
+	"""Where Fuliza is owed. Made under Loans (Liabilities) the first time, unless one is set."""
+	if settings.get("loan_account"):
+		return settings.loan_account
+	company = settings.company
+	existing = frappe.db.get_value(
+		"Account", {"company": company, "account_name": LOAN_ACCOUNT_NAME, "is_group": 0}
+	)
+	if existing:
+		return existing
+	parent = frappe.db.get_value(
+		"Account", {"company": company, "account_name": "Loans (Liabilities)", "is_group": 1}
+	)
+	if not parent:
+		frappe.throw(_("Set the Loan Account in Modem Settings to record Fuliza."))
+	account = frappe.get_doc(
+		{
+			"doctype": "Account",
+			"account_name": LOAN_ACCOUNT_NAME,
+			"company": company,
+			"parent_account": parent,
+			"root_type": "Liability",
+		}
+	)
+	account.insert(ignore_permissions=True)
+	return account.name
 
 
 def _is_bank_or_cash(account) -> bool:
@@ -493,7 +535,7 @@ def find_counterpart(txn, source, settings):
 	"""The same money seen from the other account (e.g. M-PESA 'sent to KCB'
 	and KCB 'credited from MPESA')."""
 	days = cint(settings.transfer_match_days)
-	if not txn.amount or not txn.transaction_date:
+	if not txn.amount or not txn.transaction_date or txn.transaction_type in LOANS:
 		return None
 	dt = get_datetime(txn.transaction_date)
 	candidates = frappe.get_all(
@@ -505,6 +547,7 @@ def find_counterpart(txn, source, settings):
 			"amount": flt(txn.amount),
 			"status": ["in", ["Parsed", "Unmatched", "Posted", "Pending"]],
 			"linked_transaction": ["is", "not set"],
+			"transaction_type": ["not in", LOANS],
 			"transaction_date": ["between", [add_days(dt, -days), add_days(dt, days)]],
 		},
 		fields=[
@@ -787,8 +830,15 @@ def make_journal_entry(txn, settings, source):
 	party_type = txn.party_type if not txn.is_transfer else None
 	party = txn.party if not txn.is_transfer else None
 
-	je = _new_je(txn, settings, "Contra Entry" if txn.is_transfer else "Bank Entry", _remark(txn, source))
-	if txn.direction == IN:
+	contra = txn.is_transfer and txn.transaction_type not in LOANS
+	je = _new_je(txn, settings, "Contra Entry" if contra else "Bank Entry", _remark(txn, source))
+	if txn.direction == IN and txn.transaction_type in LOANS:
+		# the fee is not taken from the money received: it is owed on top of it
+		je.append("accounts", _row(src, debit=amount, cost_center=cc))
+		if charges:
+			je.append("accounts", _row(settings.charges_account, debit=charges, cost_center=cc))
+		je.append("accounts", _row(txn.offset_account, credit=amount + charges, cost_center=cc))
+	elif txn.direction == IN:
 		je.append("accounts", _row(src, debit=amount, cost_center=cc))
 		je.append(
 			"accounts",
