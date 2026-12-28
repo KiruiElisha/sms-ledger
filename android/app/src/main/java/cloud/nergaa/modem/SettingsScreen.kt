@@ -1,4 +1,4 @@
-package com.smsledger.app
+package cloud.nergaa.modem
 
 import android.view.LayoutInflater
 import android.view.View
@@ -28,7 +28,10 @@ class SettingsScreen(
         apiKey.text = prefs.apiKey
         apiSecret.text = prefs.apiSecret
         view.findViewById<View>(R.id.save).setOnClickListener { saveAndTest() }
-        view.findViewById<View>(R.id.permission).setOnClickListener { askPermission() }
+        view.findViewById<View>(R.id.permission).setOnClickListener {
+            if (prefs.isConfigured) askPermission() else toast("Connect to your site first")
+        }
+        view.findViewById<View>(R.id.privacy).setOnClickListener { SmsDisclosure.openPrivacyPolicy(ctx) }
         view.findViewById<View>(R.id.sync).setOnClickListener { syncNow() }
         view.findViewById<View>(R.id.history).setOnClickListener { readOlder() }
         view.findViewById<View>(R.id.find_senders).setOnClickListener { findSenders() }
@@ -72,6 +75,7 @@ class SettingsScreen(
 
     /** Which inbox senders send Ksh/KES, so a source can be pointed at the right sender name. */
     private fun findSenders() {
+        if (!prefs.isConfigured) return toast("Connect to your site first")
         if (!hasSmsPermission()) return askPermission()
         toast("Looking through the inbox…")
         Background.run({ SenderFinder.find(ctx, prefs.senders) }) { result ->
@@ -113,6 +117,7 @@ class SettingsScreen(
                 onFailure = { "Connection failed: ${it.message ?: it.javaClass.simpleName}" },
             )
             status.text = message + "\n\n" + statusText()
+            if (result.isSuccess && !hasSmsPermission()) askPermission()
         }
     }
 

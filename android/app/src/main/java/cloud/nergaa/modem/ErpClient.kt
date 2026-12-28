@@ -1,4 +1,4 @@
-package com.smsledger.app
+package cloud.nergaa.modem
 
 import org.json.JSONArray
 import org.json.JSONObject

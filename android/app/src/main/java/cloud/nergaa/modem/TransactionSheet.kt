@@ -1,4 +1,4 @@
-package com.smsledger.app
+package cloud.nergaa.modem
 
 import android.app.Activity
 import android.view.LayoutInflater

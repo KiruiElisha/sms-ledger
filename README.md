@@ -207,9 +207,9 @@ again for entries made or approved since.
 
 ## Phone app
 
-Download the latest `modem-<version>.apk` from this repository's **Releases** page on the phone and
-install it (allow installs from your browser when Android asks). Every push to `main` that changes
-`android/` builds a new one; it installs over the old version. Setup steps are in `android/README.md`.
+Google Play is the way to give the app to other people; `docs/GOOGLE_PLAY.md` covers publishing it. For a phone
+you manage yourself, the **Releases** page has the APK. Setup steps are in `android/README.md`, and
+`docs/PRIVACY.md` says what the app collects.
 Android only — iOS does not let apps read SMS.
 
 ## GSM modem

@@ -37,5 +37,15 @@
     <string name="messages_on_phone_hint">The app first reads the last 30 days. Read older messages to bring in your history; your site skips any it already has.</string>
     <string name="read_older">Read older messages</string>
     <string name="find_senders">Find money senders</string>
+    <string name="your_site">your site</string>
+    <string name="disclosure_title">Modem reads your payment SMS</string>
+    <string name="disclosure">Modem collects SMS messages from the payment senders your site lists, such as M-PESA and your bank, and sends them to %1$s to record your transactions. It does this even when the app is closed or not in use.\n\nEach upload has the message, its sender and time, and an ID for this phone. Messages from other senders stay on this phone.\n\nYou can stop this at any time by turning off SMS access in the phone\'s settings.</string>
+    <string name="agree">Agree</string>
+    <string name="not_now">Not now</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="sms_blocked_title">SMS access is off</string>
+    <string name="sms_blocked">Modem can\'t record payments without it. Open the app\'s settings, then Permissions, then SMS, and choose Allow.</string>
+    <string name="open_settings">Open settings</string>
+
     <string name="channel_name">Recorded transactions</string>
 </resources>

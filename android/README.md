@@ -12,25 +12,26 @@ Reads SMS from the senders configured under **Modem Source** in ERPNext and uplo
 
 ## Get the app
 
-GitHub Actions builds it on every push to `main` that touches this folder
-(`.github/workflows/android.yml`) and publishes the APK on the repository's **Releases** page. Open
-that page on the phone, download the APK and install it.
+Google Play is the way to give the app to other people: `docs/GOOGLE_PLAY.md` has every step and answer.
+
+GitHub Actions (`.github/workflows/android.yml`) builds each push to `main` that touches this folder. Once the
+signing key is set it publishes two files on the repository's **Releases** page: an `.aab` to upload to Play, and an
+APK for a phone you manage yourself. In Kenya and some other countries Google Play Protect blocks an APK that reads
+SMS when it comes from a browser, a chat or a file manager; the Play version isn't blocked.
 
 To build it yourself: open this folder in Android Studio, or run `./gradlew assembleRelease`.
 
-**Signing.** Builds are signed with `app/sideload.keystore` (password `android`), so each new APK
-installs over the last one. Before giving the app to anyone else, use your own key: add the repository
-secrets `SMS_LEDGER_KEYSTORE_BASE64` (the keystore, base64), `SMS_LEDGER_KEYSTORE_PASSWORD`,
-`SMS_LEDGER_KEY_ALIAS` and `SMS_LEDGER_KEY_PASSWORD`. Changing the key means uninstalling the old
-app once.
+**Signing.** Run `./make-signing-key.sh` once on your own computer and add the two repository secrets it names. Keep
+its folder safe and out of this repository: whoever has the key can publish an update your phones accept.
 
-The app uses SMS permissions, which Google Play only allows for default SMS apps, so install it
-directly (side-load) rather than through Play.
+**Coming from 0.1.10 or older.** Those versions were `com.smsledger.app`, signed with a key that was public in this
+repository. This is a separate app (`cloud.nergaa.modem`): uninstall the old one, install this one and connect it
+again. Your site skips the messages it already has.
 
 ## Use
 
 1. Enter the ERPNext address (`https://...`), API key and secret of the device user.
 2. *Save and test connection* → it shows which senders it is watching.
-3. *Allow SMS access*.
+3. Read what the app collects, choose *Agree*, then allow SMS access.
 4. On phones with aggressive battery saving (Tecno, Infinix, Xiaomi, Samsung), set the app's battery
    usage to *Unrestricted* so background syncs keep running.

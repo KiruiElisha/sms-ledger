@@ -157,7 +157,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/last_14_days" />
 
-                    <com.smsledger.app.BarChartView
+                    <cloud.nergaa.modem.BarChartView
                         android:id="@+id/chart"
                         android:layout_width="match_parent"
                         android:layout_height="160dp"

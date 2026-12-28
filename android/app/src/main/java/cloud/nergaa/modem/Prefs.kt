@@ -1,4 +1,4 @@
-package com.smsledger.app
+package cloud.nergaa.modem
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -84,6 +84,11 @@ class Prefs(private val ctx: Context) {
             v.forEach { arr.put(JSONObject().put("sender_id", it.senderId).put("match_type", it.matchType)) }
             sp.edit().putString("senders", arr.toString()).apply()
         }
+
+    /** The SMS explanation was shown once by itself; after that only the button in Settings asks. */
+    var smsAsked: Boolean
+        get() = sp.getBoolean("sms_asked", false)
+        set(v) = sp.edit().putBoolean("sms_asked", v).apply()
 
     var notify: Boolean
         get() = sp.getBoolean("notify", true)

@@ -4,32 +4,34 @@ plugins {
 }
 
 android {
-    namespace = "com.smsledger.app"
-    compileSdk = 35
+    namespace = "cloud.nergaa.modem"
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.smsledger.app"
+        applicationId = "cloud.nergaa.modem"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         // CI stamps every build so a newer APK installs over the older one.
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
     }
 
-    // Your own key when the SMS_LEDGER_KEYSTORE* secrets are set; otherwise the sideload key in this
-    // folder, so every build can update the last one. Use your own key before sharing the APK widely.
+    // The key made by make-signing-key.sh. Never commit it: whoever has it can publish updates to the app.
+    // Without it the release build is unsigned, which is enough to check that it compiles.
+    val keystore = System.getenv("MODEM_KEYSTORE").orEmpty()
     signingConfigs {
-        create("release") {
-            storeFile = file(System.getenv("SMS_LEDGER_KEYSTORE") ?: "sideload.keystore")
-            storePassword = System.getenv("SMS_LEDGER_KEYSTORE_PASSWORD") ?: "android"
-            keyAlias = System.getenv("SMS_LEDGER_KEY_ALIAS") ?: "sideload"
-            keyPassword = System.getenv("SMS_LEDGER_KEY_PASSWORD") ?: "android"
+        if (keystore.isNotEmpty()) create("release") {
+            storeFile = file(keystore)
+            storeType = "PKCS12"
+            storePassword = System.getenv("MODEM_KEYSTORE_PASSWORD")
+            keyAlias = "modem"
+            keyPassword = System.getenv("MODEM_KEYSTORE_PASSWORD")
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

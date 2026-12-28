@@ -1,4 +1,4 @@
-package com.smsledger.app
+package cloud.nergaa.modem
 
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
