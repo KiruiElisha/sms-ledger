@@ -1,6 +1,7 @@
 package cloud.nergaa.modem
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -18,6 +19,7 @@ object Notifier {
     private const val ID = 1
     private val amount = Regex("(?:Ksh|KES)\\s?[\\d,]+(?:\\.\\d{1,2})?", RegexOption.IGNORE_CASE)
 
+    @SuppressLint("MissingPermission")  // allowed() checks it; lint doesn't look inside
     fun recorded(ctx: Context, messages: List<SmsData>) {
         if (messages.isEmpty() || !Prefs(ctx).notify || !allowed(ctx)) return
         ensureChannel(ctx)
