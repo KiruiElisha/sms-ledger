@@ -28,6 +28,8 @@ def screenshot(name):
 
 def tap(*labels, swipe=False, tries=20):
 	"""Tap the first thing on screen with one of these texts, scrolling down for it if asked."""
+	width, height = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
+	xml = ""
 	for _ in range(tries):
 		adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
 		xml = adb("shell", "cat", "/sdcard/ui.xml", check=False)
@@ -38,10 +40,16 @@ def tap(*labels, swipe=False, tries=20):
 				adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 				return
 		if swipe:
-			adb("shell", "input", "swipe", "300", "900", "300", "300")
+			adb(
+				"shell",
+				"input",
+				"swipe",
+				*map(str, (width // 2, height * 7 // 10, width // 2, height * 3 // 10)),
+			)
 		time.sleep(1)
 	screenshot("not-found")
-	sys.exit(f"Nothing on screen says {labels}")
+	on_screen = [t for t in re.findall(r'text="([^"]+)"', xml) if t]
+	sys.exit(f"Nothing on screen says {labels}, only {on_screen}")
 
 
 how = sys.argv[1]
