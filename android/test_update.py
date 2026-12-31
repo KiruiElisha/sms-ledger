@@ -77,8 +77,25 @@ screenshot("after")
 print(log())
 assert version() > 1, f"still version {version()}"
 # the new version has to open too, not only be there
-adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
-time.sleep(8)
-assert adb("shell", "pidof", PKG, check=False).strip(), "the new version does not stay open"
+adb("logcat", "-c")
+print(adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"))
+for _ in range(20):
+	time.sleep(2)
+	if adb("shell", "pidof", PKG, check=False).strip():
+		break
+else:
+	screenshot("not-open")
+	print(adb("logcat", "-d", "-t", "250", "*:I"))
+	print(
+		adb(
+			"shell",
+			"dumpsys activity activities | grep -iE 'resumed|smsledger|focus' | head -30",
+			check=False,
+		)
+	)
+	print(
+		adb("shell", f"dumpsys package {PKG} | grep -iE 'stopped|flags|suspended|frozen' | head", check=False)
+	)
+	sys.exit("the new version does not open")
 screenshot("opened")
 print("updated itself to", version())
