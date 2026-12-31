@@ -108,6 +108,12 @@ paths are mapped to Modem. Then:
    - *Your Account Number*: on the KCB source, put your account number (or the last 4 digits). Alerts for
      other accounts are ignored, and M-PESA paybill payments to that account are recognised as transfers
      instead of expenses.
+   - *Phone Number of This Line*: only with two or more M-PESA lines. M-PESA messages never say which of
+     your numbers they are about, so make one source per line, each with its own account and number, then in
+     the phone app open **Settings → M-PESA lines** and type the number of each SIM. A message whose SIM has
+     no number yet waits on the phone, so it can't land in the wrong account. Update the phone app before
+     giving a second source a number: older versions don't say which SIM a message came on. A GSM modem
+     bridge takes its number from `line` in its settings file.
    - *Also Known As*: how this account is named in other sources' messages (e.g. `KCB`, `KCB M-PESA`).
    - Use **Test Message** on the source to paste a real SMS and see exactly what is extracted.
    - Another bank: add a source with parser **Bank Alert**, its sender ID and keywords. If its wording

@@ -5,8 +5,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** The Connection, SMS access, and the app's own preferences. */
 class SettingsScreen(
@@ -32,6 +36,7 @@ class SettingsScreen(
         view.findViewById<View>(R.id.sync).setOnClickListener { syncNow() }
         view.findViewById<View>(R.id.history).setOnClickListener { readOlder() }
         view.findViewById<View>(R.id.find_senders).setOnClickListener { findSenders() }
+        view.findViewById<View>(R.id.lines).setOnClickListener { setLines() }
         view.findViewById<MaterialSwitch>(R.id.notify).apply {
             isChecked = prefs.notify
             setOnCheckedChangeListener { _, on -> prefs.notify = on }
@@ -91,6 +96,61 @@ class SettingsScreen(
         }
     }
 
+    /** Which number each SIM has, so two M-PESA lines go to two accounts. */
+    private fun setLines() {
+        if (!hasSmsPermission()) return askPermission()
+        if (prefs.senders.isEmpty()) return toast("Save and test the connection first")
+        toast("Looking through the inbox…")
+        Background.run({ LineFinder.find(ctx, prefs.senders) }) { result ->
+            val found = result.getOrElse { return@run toast(it.message ?: "Could not read the inbox") }
+            if (found.isEmpty()) return@run toast("No message on this phone says which SIM it came on")
+            showLines(found)
+        }
+    }
+
+    private fun showLines(found: List<SimLine>) {
+        val saved = prefs.lines
+        val inflater = LayoutInflater.from(ctx)
+        val body = inflater.inflate(R.layout.dialog_lines, null)
+        val list = body.findViewById<ViewGroup>(R.id.lines_list)
+        val fields = found.map { line ->
+            val row = inflater.inflate(R.layout.item_line, list, false)
+            row.findViewById<TextView>(R.id.line_name).text =
+                LineFinder.slotName(line.sim) ?: ctx.getString(R.string.earlier_sim)
+            val date = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(line.latest.timestamp))
+            val text = line.latest.body.replace(Regex("\\s+"), " ").take(110)
+            row.findViewById<TextView>(R.id.line_latest).text =
+                ctx.getString(R.string.line_latest, line.count, date, text)
+            val number = row.findViewById<TextView>(R.id.line_number)
+            number.text = saved[line.sim] ?: ""
+            list.addView(row)
+            line.sim to number
+        }
+        body.findViewById<TextView>(R.id.lines_hint).text =
+            prefs.siteLines.entries.joinToString("\n") { (number, source) -> "$number: $source" }
+                .ifEmpty { ctx.getString(R.string.no_site_lines) }
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.lines)
+            .setView(body)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.save, null)
+            .show()
+        // set here so a wrong number keeps the dialog open
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val typed = fields.map { (sim, field) -> Triple(sim, field, field.text.filter { it.isDigit() || it == '+' }.toString()) }
+            val wrong = typed.firstOrNull { it.third.isNotEmpty() && !it.third.matches(Regex("\\+?\\d{9,13}")) }
+            if (wrong != null) {
+                wrong.second.error = ctx.getString(R.string.line_wrong)
+                return@setOnClickListener
+            }
+            val shown = typed.map { it.first }.toSet()
+            prefs.lines = saved.filterKeys { it !in shown } +
+                typed.filter { it.third.isNotEmpty() }.associate { it.first to it.third }
+            dialog.dismiss()
+            syncNow()
+        }
+    }
+
     private fun saveAndTest() {
         val u = url.text.toString().trim()
         if (!u.startsWith("https://")) return toast("Use the https:// address of your site")
@@ -122,6 +182,9 @@ class SettingsScreen(
             appendLine("SMS access: ${if (hasSmsPermission()) "allowed" else "NOT allowed"}")
             appendLine("Senders: $senders")
             appendLine("Waiting to upload: ${PendingQueue(ctx).size()}")
+            if (prefs.waitingForLine > 0) {
+                appendLine("${prefs.waitingForLine} messages need their SIM's number: open M-PESA lines")
+            }
             append("Last sync: ${prefs.lastSyncSummary}")
         }
     }

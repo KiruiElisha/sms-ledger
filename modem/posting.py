@@ -26,6 +26,7 @@ from modem.parsers.base import (
 	TRANSFER_OUT,
 	WITHDRAWAL,
 	is_masked,
+	same_phone,
 )
 
 DONE = ("Posted", "Linked", "Matched")
@@ -526,6 +527,7 @@ def get_sources():
 					"account": doc.account,
 					"parser": doc.parser,
 					"account_mask": doc.account_mask,
+					"line_number": doc.line_number,
 					"names": sorted(names),
 					"senders": [{"sender_id": s.sender_id, "match_type": s.match_type} for s in doc.senders],
 					"must_contain": [
@@ -549,8 +551,16 @@ def _mentions(text: str | None, names: list[str]) -> bool:
 
 def find_target_source(txn, source):
 	"""Is this message a transfer to / from another of YOUR configured sources?"""
-	for other in get_sources():
-		if other.name == source.name or not other.account:
+	others = [s for s in get_sources() if s.name != source.name and s.account]
+	for other in others:
+		# a masked number is not enough to say it is yours: a stranger's can end the same
+		if is_masked(txn.counterparty_phone):
+			break
+		if same_phone(other.line_number, txn.counterparty_phone):
+			return other
+	for other in others:
+		# every M-PESA line goes by the same names, so a line is only ever known by its number
+		if other.line_number and _another_line(other, source, others):
 			continue
 		if not (
 			_mentions(txn.counterparty, other.names)
@@ -567,6 +577,11 @@ def find_target_source(txn, source):
 		):
 			return other
 	return None
+
+
+def _another_line(other, source, others) -> bool:
+	"""`other` can't be told from a second line by name alone."""
+	return bool(source.line_number) or any(s.line_number and s.name != other.name for s in others)
 
 
 def find_counterpart(txn, source, settings):
@@ -606,25 +621,31 @@ def find_counterpart(txn, source, settings):
 
 	sources = {s.name: s for s in get_sources()}
 	me = sources.get(source.name)
+	if not me:
+		return None
+	candidates = [frappe._dict(c, other=sources[c.source]) for c in candidates if c.source in sources]
+	# a shared code settles it, so look for one before going by names
 	for c in candidates:
-		other = sources.get(c.source)
-		if not other or not me:
-			continue
-		refs_match = any(r and r in (c.message or "") for r in (txn.reference, txn.related_reference)) or any(
+		if any(r and r in (c.message or "") for r in (txn.reference, txn.related_reference)) or any(
 			r and r in (txn.message or "") for r in (c.reference, c.related_reference)
-		)
+		):
+			return c
+	for c in candidates:
+		other = c.other
+		if me.line_number and other.line_number:
+			continue  # two M-PESA lines share their names; only the code says it is one transfer
+		if same_phone(other.line_number, txn.counterparty_phone) is False:
+			continue  # sent to a different line
 		i_name_them = _mentions(txn.counterparty, other.names) or (
 			txn.is_transfer and txn.offset_account == other.account
 		)
 		they_name_me = _mentions(c.counterparty, me.names) or (
 			c.is_transfer and c.offset_account == me.account
 		)
-		if (
-			refs_match
-			or (i_name_them and they_name_me)
-			or ((i_name_them and not c.counterparty) or (they_name_me and not txn.counterparty))
+		if (i_name_them and they_name_me) or (
+			(i_name_them and not c.counterparty) or (they_name_me and not txn.counterparty)
 		):
-			return frappe._dict(c, other=other)
+			return c
 	return None
 
 

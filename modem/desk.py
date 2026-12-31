@@ -66,6 +66,7 @@ FEED_FIELDS = [
 	"journal_entry",
 	"payment_entry",
 	"device_id",
+	"line_number",
 	"payment",
 	"balance",
 	"sender",
@@ -342,7 +343,7 @@ def connections() -> dict:
 		"business_name": site.business_name(),
 		"sources": frappe.get_all(
 			"Modem Source",
-			fields=["name", "enabled", "parser", *PAY_FIELDS],
+			fields=["name", "enabled", "parser", "line_number", *PAY_FIELDS],
 			order_by="enabled desc, name asc",
 		),
 		"phones": _phones(),
@@ -380,6 +381,7 @@ def save_source(
 	pay_number: str | None = None,
 	pay_name: str | None = None,
 	pay_account: str | None = None,
+	line_number: str | None = None,
 ) -> dict:
 	doc = frappe.get_doc("Modem Source", name)
 	doc.check_permission("write")
@@ -393,6 +395,8 @@ def save_source(
 			"pay_account": pay_account,
 		}
 	)
+	if line_number is not None:  # an older page does not send it
+		doc.line_number = line_number
 	doc.save()
 	return {"name": doc.name}
 

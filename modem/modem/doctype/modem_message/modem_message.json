@@ -10,6 +10,7 @@
   "sender",
   "received_at",
   "device_id",
+  "line_number",
   "column_break_msg",
   "status",
   "message_hash",
@@ -85,6 +86,13 @@
    "fieldname": "device_id",
    "fieldtype": "Data",
    "label": "Device",
+   "read_only": 1
+  },
+  {
+   "description": "The phone number of the SIM this message arrived on, if the phone said.",
+   "fieldname": "line_number",
+   "fieldtype": "Data",
+   "label": "Line",
    "read_only": 1
   },
   {
@@ -369,7 +377,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-27 18:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Modem",
  "name": "Modem Message",

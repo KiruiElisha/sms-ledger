@@ -7,7 +7,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-data class SmsData(val id: String, val sender: String, val body: String, val timestamp: Long) {
+/** [sim] is the phone's own number for the SIM a message arrived on (its subscription id), or [NO_SIM]. */
+data class SmsData(
+    val id: String, val sender: String, val body: String, val timestamp: Long, val sim: Int = NO_SIM,
+) {
     /** Same message read twice (live receiver + inbox scan) collapses to one. */
     val dedupeKey: String
         get() = SenderRule.normalize(sender) + "|" + body.trim().replace(Regex("\\s+"), " ")
@@ -17,6 +20,11 @@ data class SmsData(val id: String, val sender: String, val body: String, val tim
         .put("sender", sender)
         .put("body", body)
         .put("timestamp", timestamp)
+        .put("sim", sim)
+
+    companion object {
+        const val NO_SIM = -1
+    }
 }
 
 class ErpClient(private val prefs: Prefs) {
@@ -25,7 +33,8 @@ class ErpClient(private val prefs: Prefs) {
 
     fun ingest(deviceId: String, messages: List<SmsData>): JSONObject {
         val arr = JSONArray()
-        messages.forEach { arr.put(it.toJson()) }
+        val lines = prefs.lines
+        messages.forEach { arr.put(it.toJson().put("line", lines[it.sim] ?: "")) }
         val payload = JSONObject().put("device_id", deviceId).put("messages", arr)
         return call("POST", "modem.api.ingest", payload) as? JSONObject ?: JSONObject()
     }

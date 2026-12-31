@@ -58,6 +58,27 @@ class Prefs(private val ctx: Context) {
         scanMarks = senders.associate { it.key to fromMs }
     }
 
+    /** The phone number of each SIM, typed in Settings: Android does not reliably know it. */
+    var lines: Map<Int, String>
+        get() {
+            val o = JSONObject(sp.getString("lines", "{}") ?: "{}")
+            return o.keys().asSequence().associate { it.toInt() to o.getString(it) }
+        }
+        set(v) = sp.edit().putString("lines", JSONObject(v.mapKeys { it.key.toString() }).toString()).apply()
+
+    /** Messages kept back at the last sync because their SIM has no number yet. */
+    var waitingForLine: Int
+        get() = sp.getInt("waiting_for_line", 0)
+        set(v) = sp.edit().putInt("waiting_for_line", v).apply()
+
+    /** Phone numbers your site has a source for: number to source name. */
+    var siteLines: Map<String, String>
+        get() {
+            val o = JSONObject(sp.getString("site_lines", "{}") ?: "{}")
+            return o.keys().asSequence().associateWith { o.getString(it) }
+        }
+        set(v) = sp.edit().putString("site_lines", JSONObject(v).toString()).apply()
+
     var syncDaysBack: Int
         get() = sp.getInt("sync_days_back", 30)
         set(v) = sp.edit().putInt("sync_days_back", v).apply()
@@ -119,13 +140,17 @@ class Prefs(private val ctx: Context) {
         syncDaysBack = cfg.optInt("sync_days_back", 30)
         val rules = mutableListOf<SenderRule>()
         val sources = cfg.optJSONArray("sources") ?: JSONArray()
+        val numbered = mutableMapOf<String, String>()
         for (i in 0 until sources.length()) {
-            val senders = sources.getJSONObject(i).optJSONArray("senders") ?: continue
+            val source = sources.getJSONObject(i)
+            source.optString("line").takeIf { it.isNotBlank() }?.let { numbered[it] = source.optString("source") }
+            val senders = source.optJSONArray("senders") ?: continue
             for (j in 0 until senders.length()) {
                 val s = senders.getJSONObject(j)
                 rules.add(SenderRule(s.optString("sender_id"), s.optString("match_type", "Exact")))
             }
         }
         senders = rules
+        siteLines = numbered
     }
 }

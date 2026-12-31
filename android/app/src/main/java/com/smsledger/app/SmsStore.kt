@@ -1,7 +1,9 @@
 package com.smsledger.app
 
 import android.content.Context
+import android.os.Build
 import android.provider.Telephony
+import android.telephony.SubscriptionManager
 import org.json.JSONArray
 import java.io.File
 
@@ -11,12 +13,13 @@ object InboxReader {
     private const val COL_ADDRESS = "address"
     private const val COL_BODY = "body"
     private const val COL_DATE = "date"
+    private const val COL_SIM = Telephony.Sms.SUBSCRIPTION_ID
 
     fun read(ctx: Context, sinceMs: Long, rules: List<SenderRule>): List<SmsData> {
         if (rules.isEmpty()) return emptyList()
         val out = mutableListOf<SmsData>()
         // public, stable column names of the SMS content provider
-        val projection = arrayOf(COL_ID, COL_ADDRESS, COL_BODY, COL_DATE)
+        val projection = arrayOf(COL_ID, COL_ADDRESS, COL_BODY, COL_DATE, COL_SIM)
         ctx.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
             projection,
@@ -28,14 +31,36 @@ object InboxReader {
             val iAddr = c.getColumnIndexOrThrow(COL_ADDRESS)
             val iBody = c.getColumnIndexOrThrow(COL_BODY)
             val iDate = c.getColumnIndexOrThrow(COL_DATE)
+            val iSim = c.getColumnIndexOrThrow(COL_SIM)
             while (c.moveToNext()) {
                 val addr = c.getString(iAddr) ?: continue
                 if (rules.none { it.matches(addr) }) continue
                 val body = c.getString(iBody) ?: continue
-                out.add(SmsData("inbox-" + c.getLong(iId), addr, body, c.getLong(iDate)))
+                val sim = if (c.isNull(iSim)) SmsData.NO_SIM else c.getInt(iSim)
+                out.add(SmsData("inbox-" + c.getLong(iId), addr, body, c.getLong(iDate), sim))
             }
         }
         return out
+    }
+}
+
+/** A SIM that received messages from the watched senders: how many, and the newest one. */
+data class SimLine(val sim: Int, val count: Int, val latest: SmsData)
+
+object LineFinder {
+    /** Every SIM with messages from [rules], the most used first. Nothing leaves the phone. */
+    fun find(ctx: Context, rules: List<SenderRule>): List<SimLine> =
+        InboxReader.read(ctx, 0L, rules)
+            .filter { it.sim != SmsData.NO_SIM }
+            .groupBy { it.sim }
+            .map { (sim, all) -> SimLine(sim, all.size, all.maxBy { it.timestamp }) }
+            .sortedByDescending { it.count }
+
+    /** "SIM 1", or null for a SIM no longer in the phone (and on Android 9 and older, which can't say). */
+    fun slotName(sim: Int): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val slot = SubscriptionManager.getSlotIndex(sim)
+        return if (slot == SubscriptionManager.INVALID_SIM_SLOT_INDEX) null else "SIM ${slot + 1}"
     }
 }
 
@@ -81,7 +106,10 @@ class PendingQueue(ctx: Context) {
         val arr = load()
         (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
-            SmsData(o.getString("id"), o.getString("sender"), o.getString("body"), o.getLong("timestamp"))
+            SmsData(
+                o.getString("id"), o.getString("sender"), o.getString("body"), o.getLong("timestamp"),
+                o.optInt("sim", SmsData.NO_SIM),
+            )
         }
     }
 
