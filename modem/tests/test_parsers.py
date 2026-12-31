@@ -9,6 +9,7 @@ import unittest
 from datetime import datetime
 
 from modem.parsers import PARSER_BANK, PARSER_MPESA, information, message_hash, normalize_phone, parse_message
+from modem.parsers.base import same_phone
 
 
 def mp(body):
@@ -373,6 +374,14 @@ class TestHelpers(unittest.TestCase):
 	def test_phone(self):
 		self.assertEqual(normalize_phone("0712 345 678"), "254712345678")
 		self.assertEqual(normalize_phone("+254712345678"), "254712345678")
+
+	def test_the_same_line_however_it_is_written_or_masked(self):
+		self.assertTrue(same_phone("0795000222", "+254795000222"))
+		self.assertTrue(same_phone("0795000222", "254****222"))
+		self.assertTrue(same_phone("0795***222", "254795000222"))
+		self.assertFalse(same_phone("0113000111", "254****222"))
+		self.assertFalse(same_phone("0113000111", "0795000222"))
+		self.assertIsNone(same_phone("0113000111", None))
 
 
 if __name__ == "__main__":

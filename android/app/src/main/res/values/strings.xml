@@ -37,5 +37,14 @@
     <string name="messages_on_phone_hint">The app first reads the last 30 days. Read older messages to bring in your history; your site skips any it already has.</string>
     <string name="read_older">Read older messages</string>
     <string name="find_senders">Find money senders</string>
+    <string name="lines">M-PESA lines</string>
+    <string name="lines_intro">With two M-PESA lines, type the phone number of each SIM. Each line then goes to its own account. The newest message shows which SIM is which.</string>
+    <string name="lines_on_site">Lines set up in your site</string>
+    <string name="no_site_lines">None yet. In your site, give each Modem Source its Phone Number of This Line.</string>
+    <string name="line_latest">%1$d messages. Newest, %2$s: %3$s…</string>
+    <string name="line_number_hint">Phone number of this SIM</string>
+    <string name="line_wrong">Type the full phone number</string>
+    <string name="earlier_sim">A SIM used earlier</string>
+    <string name="save">Save</string>
     <string name="channel_name">Recorded transactions</string>
 </resources>

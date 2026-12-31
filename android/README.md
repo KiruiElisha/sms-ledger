@@ -10,6 +10,9 @@ Reads SMS from the senders configured under **Modem Source** in ERPNext and uplo
   goes back the number of days set in *Modem Settings* (default 30).
 - The sender list is refreshed from ERPNext on every sync, so adding a bank in ERPNext needs no app update.
 
+- **Two M-PESA lines:** *Settings → M-PESA lines* lists the SIMs that have received messages. Type each
+  one's phone number, and give the Modem Source of that line the same number in your site.
+
 ## Get the app
 
 GitHub Actions builds it on every push to `main` that touches this folder

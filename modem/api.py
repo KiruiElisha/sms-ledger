@@ -6,7 +6,8 @@ Phone app authentication: token auth of an ERPNext user that has the
 
 GET  /api/method/modem.api.get_config
 POST /api/method/modem.api.ingest   {"device_id": "...", "messages": [
-        {"id": "<phone row id>", "sender": "MPESA", "body": "...", "timestamp": 1729500000000}, ...]}
+        {"id": "<phone row id>", "sender": "MPESA", "body": "...", "timestamp": 1729500000000,
+         "line": "<phone number of the SIM it arrived on, optional>"}, ...]}
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from frappe.utils import cint, convert_utc_to_system_timezone, now_datetime
 
 from modem import site
 from modem.parsers import message_hash, parse_message
+from modem.parsers.base import normalize_phone, same_phone
 from modem.posting import _same_account, get_sources, process_transaction
 
 DEVICE_ROLE = "Modem Device"
@@ -46,12 +48,13 @@ def _norm_sender(value: str) -> str:
 	return re.sub(r"[^A-Z0-9]", "", (value or "").upper())
 
 
-def match_source(sender: str, body: str):
+def match_source(sender: str, body: str, line: str | None = None):
 	"""The enabled source whose sender IDs and keyword filters accept this message.
 
 	One bank can have several sources, one per account. The account the money moved in decides
-	between them: a transfer from one account to another names both."""
-	accepted = _sources_accepting(sender, body)
+	between them: a transfer from one account to another names both. M-PESA never says which of your
+	numbers a message is about, so there the line it arrived on decides."""
+	accepted = _on_line(_sources_accepting(sender, body), line)
 	if len(accepted) > 1:
 		parsed = next((p for s in accepted if (p := parse_message(body, s.parser or "Bank Alert"))), None)
 		if parsed and parsed.account_hint:
@@ -59,6 +62,20 @@ def match_source(sender: str, body: str):
 				if src.account_mask and _same_account(src.account_mask, parsed.account_hint):
 					return src
 	return accepted[0] if accepted else None
+
+
+def _on_line(sources: list, line: str | None) -> list:
+	"""The sources this line may be recorded in. Never another line's source: that would put the money
+	in the wrong account without anyone noticing."""
+	if not line:
+		return [] if needs_line(sources) else sources
+	mine = [s for s in sources if s.line_number and same_phone(s.line_number, line)]
+	return mine or [s for s in sources if not s.line_number]
+
+
+def needs_line(sources: list) -> bool:
+	"""Only the line can choose between these sources."""
+	return len({normalize_phone(s.line_number) for s in sources if s.line_number}) > 1
 
 
 def _sources_accepting(sender: str, body: str) -> list:
@@ -113,6 +130,7 @@ def get_config():
 		"sources": [
 			{
 				"source": s.name,
+				"line": s.line_number or "",
 				"senders": [
 					{"sender_id": r["sender_id"], "match_type": r.get("match_type") or "Exact"}
 					for r in s.senders
@@ -139,9 +157,11 @@ def ingest(messages=None, device_id=None):
 		if not sender or not body:
 			results.append({"id": m.id, "status": "invalid"})
 			continue
-		source = match_source(sender, body)
+		line = re.sub(r"[^\d+]", "", str(m.line or ""))[:20]
+		source = match_source(sender, body, line)
 		if not source:
-			results.append({"id": m.id, "status": "skipped"})
+			waiting = not line and needs_line(_sources_accepting(sender, body))
+			results.append({"id": m.id, "status": "needs_line" if waiting else "skipped"})
 			continue
 
 		h = message_hash(sender, body)
@@ -164,6 +184,7 @@ def ingest(messages=None, device_id=None):
 					# the SMS's own date replaces this once parsed; until then the feed sorts by arrival
 					"transaction_date": received_at,
 					"device_id": (device_id or m.device_id or "")[:140],
+					"line_number": line,
 					"status": "Pending",
 				}
 			)
@@ -194,6 +215,7 @@ def ingest(messages=None, device_id=None):
 	return {
 		"accepted": len(new_names),
 		"duplicates": sum(1 for r in results if r["status"] == "duplicate"),
+		"needs_line": sum(1 for r in results if r["status"] == "needs_line"),
 		"skipped": sum(1 for r in results if r["status"] in ("skipped", "invalid")),
 		"results": results,
 	}

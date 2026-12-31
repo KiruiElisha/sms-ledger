@@ -55,21 +55,34 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                 }
             } else emptyList()
 
-            val all = (queued + inbox).distinctBy { it.dedupeKey }.sortedBy { it.timestamp }
+            // the same message caught live and read from the inbox: keep the copy that knows its SIM
+            val all = (queued + inbox).groupBy { it.dedupeKey }.values
+                .map { same -> same.firstOrNull { it.sim != SmsData.NO_SIM } ?: same.first() }
+                .sortedBy { it.timestamp }
             var duplicates = 0
             val recorded = mutableListOf<SmsData>()
+            val held = mutableListOf<SmsData>()
             all.chunked(BATCH).forEach { batch ->
                 val res = client.ingest(prefs.deviceId, batch)
                 duplicates += res.optInt("duplicates")
-                recorded += acceptedIn(batch, res)
+                recorded += withStatus("accepted", batch, res)
+                held += withStatus("needs_line", batch, res)
             }
             val accepted = recorded.size
             Notifier.recorded(ctx, recorded)
 
-            queue.remove(queued.map { it.id })
+            // One whose SIM is known but has no number yet is sent again once it has one in Settings.
+            val waiting = held.filter { it.sim != SmsData.NO_SIM }
+            val waitingKeys = waiting.map { it.dedupeKey }.toSet()
+            queue.remove(queued.filter { it.dedupeKey !in waitingKeys }.map { it.id })
             // only senders actually read move on: one added later in your site still gets its history
-            if (canRead) prefs.scanMarks = prefs.scanMarks + rules.associate { it.key to startedAt }
+            if (canRead) prefs.scanMarks = prefs.scanMarks + rules.associate { rule ->
+                val oldest = waiting.filter { rule.matches(it.sender) }.minOfOrNull { it.timestamp }
+                rule.key to minOf(startedAt, oldest ?: startedAt)
+            }
+            prefs.waitingForLine = waiting.size
             prefs.lastSyncSummary = "${stamp()} - sent ${all.size}: $accepted new, $duplicates already in your site" +
+                (if (held.isNotEmpty()) ", ${held.size} waiting for a line number (see M-PESA lines)" else "") +
                 if (!canRead) " (SMS permission missing: only live messages)" else ""
             Result.success()
         } catch (e: Exception) {
@@ -85,11 +98,11 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         return rules.associate { rule -> rule.key to (marks[rule.key]?.let { it - OVERLAP_MS } ?: fresh) }
     }
 
-    /** The messages in [batch] the server took as new (not duplicates or other senders). */
-    private fun acceptedIn(batch: List<SmsData>, res: org.json.JSONObject): List<SmsData> {
+    /** The messages in [batch] the server answered with [status]: "accepted" are the new ones. */
+    private fun withStatus(status: String, batch: List<SmsData>, res: org.json.JSONObject): List<SmsData> {
         val results = res.optJSONArray("results") ?: return emptyList()
         val ids = (0 until results.length()).map { results.getJSONObject(it) }
-            .filter { it.optString("status") == "accepted" }
+            .filter { it.optString("status") == status }
             .map { it.optString("id") }
             .toSet()
         return batch.filter { it.id in ids }

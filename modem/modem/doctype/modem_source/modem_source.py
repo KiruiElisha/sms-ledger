@@ -13,6 +13,7 @@ from modem.parsers import PARSER_CUSTOM
 
 class ModemSource(Document):
 	def validate(self):
+		self.validate_line()
 		self.validate_paying()
 		if not site.has_erpnext():
 			self.validate_senders()
@@ -51,6 +52,22 @@ class ModemSource(Document):
 					"transfer detection expect a Bank / Cash account."
 				).format(self.account),
 				indicator="orange",
+				alert=True,
+			)
+
+	def validate_line(self):
+		if not self.line_number:
+			return
+		self.line_number = re.sub(r"[\s-]", "", self.line_number)
+		if not re.fullmatch(r"\+?\d{9,13}", self.line_number):
+			frappe.throw(_("Enter the line's full phone number, in digits."))
+		if self.enabled and self.has_value_changed("line_number"):
+			frappe.msgprint(
+				_(
+					"On the phone, open Modem, then Settings, then M-PESA lines, and give each SIM its number. "
+					"With more than one line here, messages wait on the phone until it says which line they came on."
+				),
+				indicator="blue",
 				alert=True,
 			)
 

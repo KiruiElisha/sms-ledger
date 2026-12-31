@@ -197,6 +197,21 @@ def normalize_phone(phone: str | None) -> str | None:
 	return p
 
 
+def same_phone(a: str | None, b: str | None) -> bool | None:
+	"""Whether two phone numbers can be the same line. Bank messages mask theirs (254****381), so masked
+	digits match any. None when either is missing: nothing to tell them apart by."""
+	a, b = normalize_phone(a), normalize_phone(b)
+	if not a or not b:
+		return None
+	for masked, other in ((a, b), (b, a)):
+		if re.search(r"[*xX]", masked):
+			pattern = "".join(
+				r"[\d*xX]*" if p[0] in "*xX" else re.escape(p) for p in re.findall(r"[*xX]+|[^*xX]+", masked)
+			)
+			return bool(re.fullmatch(pattern, other))
+	return a == b
+
+
 def is_phone(number: str | None) -> bool:
 	"""A Kenyan mobile number, masked or not: 0712..., 2547..., 254****381."""
 	return bool(number) and bool(re.match(r"^(?:\+?254[17\*xX]|0[17])", number))

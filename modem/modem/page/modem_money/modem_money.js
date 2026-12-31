@@ -422,6 +422,7 @@ class ModemPage {
 				[__("Account"), esc(m.offset_account)],
 				[__("Entry"), settled],
 				[__("Settled payment"), m.payment ? link("Modem Payment", m.payment) : ""],
+				[__("Line"), esc(m.line_number)],
 				[__("Came through"), esc(m.device_id)],
 			])}
 			<div class="mdm-acts"></div><div class="mdm-found"></div>`);
@@ -541,7 +542,7 @@ class ModemPage {
 
 			const $where = part(__("Where customers pay"), __("The till, paybill or phone number whose M-Pesa messages reach your phone."));
 			c.sources.forEach((s) =>
-				line($where, esc(s.name), s.takes_payments ? `${esc(__(s.pay_method))} ${esc(s.pay_number)}${s.pay_name ? ", " + esc(s.pay_name) : ""}` : __("Customers are not told to pay here"),
+				line($where, esc(s.name) + (s.line_number ? ` <span class="mdm-soft">${esc(s.line_number)}</span>` : ""), s.takes_payments ? `${esc(__(s.pay_method))} ${esc(s.pay_number)}${s.pay_name ? ", " + esc(s.pay_name) : ""}` : __("Customers are not told to pay here"),
 					s.enabled ? __("On") : __("Off"), s.enabled ? "good" : "", __("Set up"), () => this.edit_source(s)));
 
 			const $phones = part(__("Phones"), __("The Modem app on a phone, or a GSM modem on a computer, passes messages here as they arrive."));
@@ -565,6 +566,7 @@ class ModemPage {
 			title: s.name,
 			fields: [
 				{ fieldname: "enabled", fieldtype: "Check", label: __("Read messages from {0}", [s.name]), default: s.enabled },
+				{ fieldname: "line_number", fieldtype: "Data", label: __("Phone number of this line"), default: s.line_number, depends_on: `eval:${s.parser === "M-Pesa"}`, description: __("Only with two M-PESA lines, each with its own source. The phone app says which SIM has which number.") },
 				{ fieldname: "takes_payments", fieldtype: "Check", label: __("Customers can pay here"), default: s.takes_payments },
 				{ fieldname: "pay_method", fieldtype: "Select", label: __("How they pay"), options: "Buy Goods Till\nPaybill\nSend Money\nPochi La Biashara", default: s.pay_method || "Buy Goods Till", depends_on: takes },
 				{ fieldname: "pay_number", fieldtype: "Data", label: __("Till, paybill or phone number"), default: s.pay_number, depends_on: takes, mandatory_depends_on: takes },
