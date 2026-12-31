@@ -76,28 +76,16 @@ for _ in range(60):
 screenshot("after")
 print(log())
 assert version() > 1, f"still version {version()}"
-# the new version has to open too, not only be there
 
 
-def opens(*start):
-	"""Whether the app runs within half a minute of being started this way."""
-	print(adb("shell", *start, check=False))
-	for _ in range(15):
-		if adb("shell", "pidof", PKG, check=False).strip():
-			return True
-		time.sleep(2)
-	about = [
-		x for x in adb("logcat", "-d").splitlines() if re.search(r"smsledger|FATAL|frozen|AndroidRuntime", x)
-	]
-	print("\n".join(about[-60:]))
-	return False
-
-
-from_icon = opens("monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
-if not from_icon:
-	screenshot("not-open")
-	print("by command instead:", opens("am", "start", "-n", f"{PKG}/.MainActivity"))
-	sys.exit("the new version does not open")
+# The new version has to open too, not only be there. Android shows the new version number a second or two
+# before it lets the app start, so an early try is refused.
+for _ in range(10):
+	time.sleep(3)
+	adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1", check=False)
+	time.sleep(3)
+	if adb("shell", "pidof", PKG, check=False).strip():
+		break
 time.sleep(5)
 assert adb("shell", "pidof", PKG, check=False).strip(), "the new version does not stay open"
 screenshot("opened")
