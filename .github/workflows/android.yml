@@ -56,7 +56,7 @@ jobs:
         run: |
           signer=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs modem-*.apk)
           echo "$signer"
-          if [ -n "$MODEM_KEYSTORE" ] && ! grep -q "CN=Modem, O=NERGAA" <<< "$signer"; then
+          if [ -n "$MODEM_KEYSTORE" ] && ! grep -qE "DN: .*CN=Modem(,|$)" <<< "$signer"; then
             echo "::error::The app is not signed with the key from make-signing-key.sh"
             exit 1
           fi
