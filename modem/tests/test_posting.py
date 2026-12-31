@@ -268,6 +268,69 @@ class TestPosting(PostingCase):
 		self.assertIn("****1111", txn.error)
 		self.assertFalse(txn.journal_entry)
 
+	def _second_kcb_account(self, numbers):
+		company = frappe.db.get_single_value("Modem Settings", "company")
+		abbr = frappe.get_cached_value("Company", company, "abbr")
+		account = _account(company, abbr, "KCB Two", "Bank Accounts", "Bank")
+		frappe.db.set_value("Modem Source", "KCB", "account_mask", "128001")
+		first = frappe.get_doc("Modem Source", "KCB")
+		frappe.get_doc(
+			{
+				"doctype": "Modem Source",
+				"source_name": "KCB Two",
+				"enabled": 1,
+				"parser": "Bank Alert",
+				"bank": first.bank,
+				"account": account,
+				"account_mask": numbers,
+				"senders": [{"sender_id": s.sender_id, "match_type": s.match_type} for s in first.senders],
+			}
+		).insert(ignore_permissions=True)
+		self._clear_caches()
+		return account
+
+	def test_a_transfer_between_two_kcb_accounts_is_taken_from_the_account_that_paid(self):
+		second = self._second_kcb_account("135002")
+		self.send(
+			(
+				KCB,
+				"KES 4,000.00 SEND TO KCB from 128****001 to 135****002 on 2026-12-07 01:47:25 PM. Cost KES 30.00 incl. Tax.",
+			)
+		)
+		txn = frappe.get_doc("Modem Message", {"amount": 4000, "transaction_type": "Bank Debit"})
+		self.assertEqual((txn.source, txn.status), ("KCB", "Posted"), txn.error)
+		self.assertEqual(txn.is_transfer, 1)
+		self.assertEqual(_gl(txn.journal_entry).get(second), 4000.0)
+
+	def test_a_card_payment_goes_to_the_account_the_card_is_charged_to(self):
+		card = "KES 419.00 paid on KCB card 4180***0009 at CORNER SHOP on 08/12/2026 10:00am. Bal KES 2.42. For enquiries call 0711"
+		second = self._second_kcb_account("135002, 0009")
+		self.send((KCB, card))
+		txn = frappe.get_doc("Modem Message", {"message": card})
+		self.assertEqual((txn.source, txn.status), ("KCB Two", "Posted"), txn.error)
+		self.assertEqual(_gl(txn.journal_entry), {self.expense: 419.0, second: -419.0})
+
+	def test_a_card_nobody_linked_waits_for_a_person_instead_of_posting_to_the_wrong_account(self):
+		card = "KES 419.00 paid on KCB card 4180***0009 at CORNER SHOP on 08/12/2026 10:00am. Bal KES 2.42. For enquiries call 0711"
+		self.send((KCB, card))
+		txn = frappe.get_doc("Modem Message", {"message": card})
+		self.assertEqual(txn.status, "Unparsed")
+		self.assertIn("4180***0009", txn.error)
+		self.assertFalse(txn.journal_entry)
+
+	def test_a_balance_check_is_set_aside_with_the_reason(self):
+		text = "The actual balance for account 128****001 KCB bank is KES 48.20 and available balance is KES 48.20."
+		self.send((KCB, text))
+		txn = frappe.get_doc("Modem Message", {"message": text})
+		self.assertEqual((txn.status, txn.error), ("Ignored", "Balance check: no money moved"))
+
+		from modem.patches.set_aside_information_messages import execute
+
+		txn.db_set({"status": "Unparsed", "error": "No transaction found in this message"})
+		execute()
+		txn.reload()
+		self.assertEqual((txn.status, txn.error), ("Ignored", "Balance check: no money moved"))
+
 	def test_paying_another_bank_creates_that_bank_and_the_suppliers_bank_account(self):
 		frappe.db.delete("Bank", {"name": "Equity Bank"})
 		self.send((MPESA, TO_EQUITY))

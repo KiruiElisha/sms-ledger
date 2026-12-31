@@ -20,7 +20,7 @@ from frappe.utils import cint, convert_utc_to_system_timezone, now_datetime
 
 from modem import site
 from modem.parsers import message_hash, parse_message
-from modem.posting import get_sources, process_transaction
+from modem.posting import _same_account, get_sources, process_transaction
 
 DEVICE_ROLE = "Modem Device"
 ALLOWED_ROLES = {DEVICE_ROLE, "System Manager", "Accounts Manager"}
@@ -47,7 +47,22 @@ def _norm_sender(value: str) -> str:
 
 
 def match_source(sender: str, body: str):
-	"""First enabled source whose sender IDs and keyword filters accept this message."""
+	"""The enabled source whose sender IDs and keyword filters accept this message.
+
+	One bank can have several sources, one per account. The account the money moved in decides
+	between them: a transfer from one account to another names both."""
+	accepted = _sources_accepting(sender, body)
+	if len(accepted) > 1:
+		parsed = next((p for s in accepted if (p := parse_message(body, s.parser or "Bank Alert"))), None)
+		if parsed and parsed.account_hint:
+			for src in accepted:
+				if src.account_mask and _same_account(src.account_mask, parsed.account_hint):
+					return src
+	return accepted[0] if accepted else None
+
+
+def _sources_accepting(sender: str, body: str) -> list:
+	accepted = []
 	s = _norm_sender(sender)
 	low = (body or "").lower()
 	for src in get_sources():
@@ -70,8 +85,8 @@ def match_source(sender: str, body: str):
 			continue
 		if src.must_not_contain and any(k in low for k in src.must_not_contain):
 			continue
-		return src
-	return None
+		accepted.append(src)
+	return accepted
 
 
 def _to_system_datetime(timestamp_ms) -> datetime | None:

@@ -84,7 +84,7 @@
    "description": "The company Bank Account this SMS is about. Bank Transactions are recorded on it."
   },
   {
-   "description": "Bank alerts naming a different account are ignored. Also used to recognise transfers sent to this account from another source.",
+   "description": "Bank alerts naming a different account are ignored. If a card is charged to this account, add its last digits after a comma: 405, 6176. Also used to recognise transfers sent to this account from another source.",
    "fieldname": "account_mask",
    "fieldtype": "Data",
    "label": "Your Account Number (or Last Digits)"
