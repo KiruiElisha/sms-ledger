@@ -19,8 +19,8 @@ GitHub Actions builds it on every push to `main` that touches this folder
 (`.github/workflows/android.yml`) and publishes the APK on the repository's **Releases** page. Open
 that page on the phone, download the APK and install it.
 
-**Updates.** Once a day the app asks GitHub for the newest release here, checks the file against the
-checksum GitHub publishes, and installs it. Android asks once whether Modem may install apps; after that,
+**Updates.** Once a day the app looks up the newest release here and installs it. Android refuses a file
+not signed with the installed app's key. Android asks once whether Modem may install apps; after that,
 Android 12 and newer update without a tap and older phones show Android's own question. *Settings → Check
 for updates* does it now, and *Update automatically* turns the daily check off. A Google Play build must
 leave this out (the two install permissions in the manifest, and `Updater`): Play updates its own apps.

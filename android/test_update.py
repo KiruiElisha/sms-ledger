@@ -21,6 +21,11 @@ def version():
 	return int(found.group(1)) if found else None
 
 
+def log():
+	tags = ("ModemUpdate:*", "PackageInstaller*:*", "AndroidRuntime:E", "ActivityTaskManager:*")
+	return adb("logcat", "-d", "-t", "400", *tags, "*:S")
+
+
 def screenshot(name):
 	with open(f"update-{name}.png", "wb") as f:
 		subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
@@ -49,6 +54,7 @@ def tap(*labels, swipe=False, tries=20):
 		time.sleep(1)
 	screenshot("not-found")
 	on_screen = [t for t in re.findall(r'text="([^"]+)"', xml) if t]
+	print(log())
 	sys.exit(f"Nothing on screen says {labels}, only {on_screen}")
 
 
@@ -68,7 +74,7 @@ for _ in range(60):
 		break
 	time.sleep(2)
 screenshot("after")
-print(adb("logcat", "-d", "-t", "300", "PackageInstaller:*", "WM-WorkerWrapper:*", "AndroidRuntime:E", "*:S"))
+print(log())
 assert version() > 1, f"still version {version()}"
 adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
 print("updated itself to", version())

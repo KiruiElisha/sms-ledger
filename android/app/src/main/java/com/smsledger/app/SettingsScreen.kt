@@ -3,6 +3,7 @@ package com.smsledger.app
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -65,6 +66,7 @@ class SettingsScreen(
     private fun checkForUpdate() {
         toast("Checking…")
         Background.run({ Updater.newer(ctx) }) { result ->
+            result.onFailure { Log.w(Updater.LOG, "check", it) }
             val release = result.getOrElse { return@run toast("Could not check: ${it.message}") }
                 ?: return@run toast("This is the newest version")
             if (!Updater.mayInstall(ctx)) return@run askToInstall(release)

@@ -5,16 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 
-/** A published version of this app: where its APK is and what the file must hash to. */
-data class AppRelease(val code: Long, val name: String, val url: String, val sha256: String)
+/** A published version of this app. */
+data class AppRelease(val code: Long, val name: String)
 
 /**
  * Keeps the app current from its GitHub releases. Android itself refuses an APK that is not signed with
@@ -22,8 +21,8 @@ data class AppRelease(val code: Long, val name: String, val url: String, val sha
  * your messages is sent: the app only asks GitHub which version is the newest.
  */
 object Updater {
-    private const val RELEASES = "https://github.com/KiruiElisha/sms-ledger/releases/download/"
-    private const val LATEST = "https://api.github.com/repos/KiruiElisha/sms-ledger/releases/latest"
+    const val LOG = "ModemUpdate"
+    private const val RELEASES = "https://github.com/KiruiElisha/sms-ledger/releases"
     private val tag = Regex("android-v(\\d+\\.\\d+\\.(\\d+))")
 
     /** "android-v0.1.15" is version 15: the build number is the last part. Null for any other tag. */
@@ -44,28 +43,20 @@ object Updater {
 
     /** The newest release, or null when this phone already has it. */
     fun newer(ctx: Context): AppRelease? {
-        val json = JSONObject(open(LATEST) { it.inputStream.bufferedReader().readText() })
-        val name = json.optString("tag_name")
-        val code = codeOf(name) ?: return null
-        if (code <= installedCode(ctx)) return null
-        val assets = json.getJSONArray("assets")
-        val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
-            .firstOrNull { it.optString("name").endsWith(".apk") } ?: return null
-        val url = apk.getString("browser_download_url")
-        val digest = apk.optString("digest")
-        if (!url.startsWith(RELEASES) || !digest.startsWith("sha256:")) throw IOException("Unexpected release file")
-        return AppRelease(code, name.removePrefix("android-v"), url, digest.removePrefix("sha256:"))
+        // The page's redirect names the newest tag. GitHub's API would too, but it allows 60 questions an
+        // hour from one address, and phones on a mobile network share theirs with many others.
+        val name = open("$RELEASES/latest", expect = 302) { it.getHeaderField("Location") ?: "" }
+            .substringAfterLast('/')
+        val code = codeOf(name)
+        Log.i(LOG, "newest is $name, this is ${installedCode(ctx)}")
+        if (code == null || code <= installedCode(ctx)) return null
+        return AppRelease(code, name.removePrefix("android-v"))
     }
 
     /** Downloads and hands the APK to Android; [UpdateReceiver] hears how it went. */
     @Synchronized
     fun install(ctx: Context, release: AppRelease, asked: Boolean) {
         val apk = download(ctx, release)
-        val info = ctx.packageManager.getPackageArchiveInfo(apk.path, 0)
-        if (info?.packageName != ctx.packageName || PackageInfoCompat.getLongVersionCode(info) != release.code) {
-            apk.delete()
-            throw IOException("The downloaded file is not Modem ${release.name}")
-        }
         val installer = ctx.packageManager.packageInstaller
         installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -96,44 +87,39 @@ object Updater {
 
     private fun folder(ctx: Context) = File(ctx.cacheDir, "updates").apply { mkdirs() }
 
-    /** The verified APK; one already downloaded is used again. */
+    /** The release's APK; one already downloaded in full is used again. */
     private fun download(ctx: Context, release: AppRelease): File {
         val file = File(folder(ctx), "modem-${release.code}.apk")
-        if (file.exists() && sha256(file) == release.sha256) return file
+        if (isRelease(ctx, file, release)) return file
         forgetDownloads(ctx)
-        open(release.url) { conn ->
+        open("$RELEASES/download/android-v${release.name}/modem-${release.name}.apk") { conn ->
             conn.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
         }
-        if (sha256(file) != release.sha256) {
+        if (!isRelease(ctx, file, release)) {
             file.delete()
             throw IOException("The download was damaged; try again")
         }
         return file
     }
 
-    private fun <T> open(address: String, read: (HttpURLConnection) -> T): T {
+    /** Whether [file] is a whole APK of this app at that version. Its signature is Android's to check. */
+    private fun isRelease(ctx: Context, file: File, release: AppRelease): Boolean {
+        if (!file.exists()) return false
+        val info = ctx.packageManager.getPackageArchiveInfo(file.path, 0) ?: return false
+        return info.packageName == ctx.packageName && PackageInfoCompat.getLongVersionCode(info) == release.code
+    }
+
+    private fun <T> open(address: String, expect: Int = 200, read: (HttpURLConnection) -> T): T {
         val conn = URL(address).openConnection() as HttpURLConnection
+        conn.instanceFollowRedirects = expect == 200
         conn.connectTimeout = 20_000
         conn.readTimeout = 60_000
         conn.setRequestProperty("User-Agent", "Modem")
         try {
-            if (conn.responseCode != 200) throw IOException("GitHub answered ${conn.responseCode}")
+            if (conn.responseCode != expect) throw IOException("GitHub answered ${conn.responseCode}")
             return read(conn)
         } finally {
             conn.disconnect()
         }
-    }
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                digest.update(buffer, 0, n)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

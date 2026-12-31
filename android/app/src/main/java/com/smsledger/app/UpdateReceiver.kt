@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import android.util.Log
 
 /** How an update went, and the first moment of the new version. */
 class UpdateReceiver : BroadcastReceiver() {
@@ -30,6 +31,9 @@ class UpdateReceiver : BroadcastReceiver() {
 
     private fun status(ctx: Context, intent: Intent) {
         val name = intent.getStringExtra(EXTRA_NAME) ?: ""
+        Log.i(Updater.LOG, "$name: ${intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -9)} " +
+            "${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}, asked " +
+            "${intent.getBooleanExtra(EXTRA_ASKED, false)}, on screen ${onScreen()}")
         when (val code = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_SUCCESS -> Prefs(ctx).updateProblem = ""
             PackageInstaller.STATUS_PENDING_USER_ACTION -> confirm(ctx, intent, name)

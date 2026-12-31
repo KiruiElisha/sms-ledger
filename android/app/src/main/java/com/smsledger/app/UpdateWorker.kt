@@ -2,6 +2,7 @@ package com.smsledger.app
 
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -38,6 +39,7 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             }
             Result.success()
         } catch (e: Exception) {
+            Log.w(Updater.LOG, "daily check", e)
             prefs.updateProblem = e.message ?: e.javaClass.simpleName
             Result.success()  // tomorrow is soon enough
         }
