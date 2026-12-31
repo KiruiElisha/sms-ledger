@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
         show(first)
 
         if (prefs.isConfigured) SyncWorker.schedule(this)
+        UpdateWorker.schedule(this)
         if (!hasSmsPermission() || needsNotificationPermission()) askPermissions()
     }
 

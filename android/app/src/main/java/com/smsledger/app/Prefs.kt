@@ -110,6 +110,19 @@ class Prefs(private val ctx: Context) {
         get() = sp.getBoolean("notify", true)
         set(v) = sp.edit().putBoolean("notify", v).apply()
 
+    var autoUpdate: Boolean
+        get() = sp.getBoolean("auto_update", true)
+        set(v) = sp.edit().putBoolean("auto_update", v).apply()
+
+    /** The version a notification already spoke of, so it is mentioned once and not every day. */
+    var updateMentioned: Long
+        get() = sp.getLong("update_mentioned", 0L)
+        set(v) = sp.edit().putLong("update_mentioned", v).apply()
+
+    var updateProblem: String
+        get() = sp.getString("update_problem", "") ?: ""
+        set(v) = sp.edit().putString("update_problem", v).apply()
+
     var hideAmounts: Boolean
         get() = sp.getBoolean("hide_amounts", false)
         set(v) = sp.edit().putBoolean("hide_amounts", v).apply()

@@ -19,13 +19,20 @@ GitHub Actions builds it on every push to `main` that touches this folder
 (`.github/workflows/android.yml`) and publishes the APK on the repository's **Releases** page. Open
 that page on the phone, download the APK and install it.
 
+**Updates.** Once a day the app asks GitHub for the newest release here, checks the file against the
+checksum GitHub publishes, and installs it. Android asks once whether Modem may install apps; after that,
+Android 12 and newer update without a tap and older phones show Android's own question. *Settings → Check
+for updates* does it now, and *Update automatically* turns the daily check off. A Google Play build must
+leave this out (the two install permissions in the manifest, and `Updater`): Play updates its own apps.
+
 To build it yourself: open this folder in Android Studio, or run `./gradlew assembleRelease`.
 
 **Signing.** Builds are signed with `app/sideload.keystore` (password `android`), so each new APK
 installs over the last one. Before giving the app to anyone else, use your own key: add the repository
 secrets `SMS_LEDGER_KEYSTORE_BASE64` (the keystore, base64), `SMS_LEDGER_KEYSTORE_PASSWORD`,
 `SMS_LEDGER_KEY_ALIAS` and `SMS_LEDGER_KEY_PASSWORD`. Changing the key means uninstalling the old
-app once.
+app once, because Android refuses an update signed with another key. So set your own key before phones rely
+on updating themselves.
 
 The app uses SMS permissions, which Google Play only allows for default SMS apps, so install it
 directly (side-load) rather than through Play.

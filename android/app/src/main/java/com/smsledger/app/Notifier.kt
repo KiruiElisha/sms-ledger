@@ -16,11 +16,13 @@ import androidx.core.content.ContextCompat
 object Notifier {
     private const val CHANNEL = "recorded"
     private const val ID = 1
+    private const val UPDATE_CHANNEL = "updates"
+    private const val UPDATE_ID = 2
     private val amount = Regex("(?:Ksh|KES)\\s?[\\d,]+(?:\\.\\d{1,2})?", RegexOption.IGNORE_CASE)
 
     fun recorded(ctx: Context, messages: List<SmsData>) {
         if (messages.isEmpty() || !Prefs(ctx).notify || !allowed(ctx)) return
-        ensureChannel(ctx)
+        ensureChannel(ctx, CHANNEL, R.string.channel_name)
         val lines = messages.takeLast(5).map { line(it) }
         val title = "${messages.size} message${if (messages.size == 1) "" else "s"} sent to your site"
         val open = PendingIntent.getActivity(
@@ -42,6 +44,26 @@ object Notifier {
         NotificationManagerCompat.from(ctx).notify(ID, notification)
     }
 
+    /** A new version of the app that needs a tap; [open] is what the tap does. */
+    fun update(ctx: Context, title: String, text: String, open: Intent) {
+        if (!allowed(ctx)) return
+        ensureChannel(ctx, UPDATE_CHANNEL, R.string.updates_channel)
+        val tap = PendingIntent.getActivity(
+            ctx, UPDATE_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(ctx, UPDATE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setColor(ContextCompat.getColor(ctx, R.color.brand))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(ctx).notify(UPDATE_ID, notification)
+    }
+
+    fun clearUpdate(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(UPDATE_ID)
+
     /** "MPESA: Ksh30.00 · sent to LAMECK OKEMWA" rather than the whole SMS. */
     private fun line(sms: SmsData): String {
         val money = amount.find(sms.body)?.value ?: ""
@@ -52,12 +74,12 @@ object Notifier {
     private fun allowed(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun ensureChannel(ctx: Context) {
+    private fun ensureChannel(ctx: Context, id: String, name: Int) {
         if (Build.VERSION.SDK_INT < 26) return
         val manager = ctx.getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(CHANNEL) == null) {
+        if (manager.getNotificationChannel(id) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, ctx.getString(R.string.channel_name), NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(id, ctx.getString(name), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
     }

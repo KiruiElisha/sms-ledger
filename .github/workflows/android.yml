@@ -51,7 +51,7 @@ jobs:
           for v in SMS_LEDGER_KEYSTORE_PASSWORD SMS_LEDGER_KEY_ALIAS SMS_LEDGER_KEY_PASSWORD; do
             [ -z "${!v}" ] && unset "$v"
           done
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "../modem-$VERSION_NAME.apk"
 
       - uses: actions/upload-artifact@v4
@@ -67,3 +67,44 @@ jobs:
           name: Modem ${{ env.VERSION_NAME }}
           body: Install on the phone that receives the M-PESA and bank messages. See android/README.md.
           files: modem-*.apk
+
+  # Installs this code as version 1 on a phone emulator and lets it replace itself with the latest release.
+  # A phone in the field can only be fixed through this, so it is worth trying for real.
+  update:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api-level: 34, how: quietly}   # Android 12 and newer: no tap at all
+          - {api-level: 30, how: button}    # older: Check for updates, then Android's own question
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build version 1
+        working-directory: android
+        env:
+          VERSION_CODE: "1"
+          VERSION_NAME: 0.1.1
+        run: ./gradlew --no-daemon assembleRelease
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: python3 android/test_update.py ${{ matrix.how }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-${{ matrix.how }}
+          path: update-*.png

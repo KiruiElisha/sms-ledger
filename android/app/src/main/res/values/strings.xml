@@ -46,5 +46,13 @@
     <string name="line_wrong">Type the full phone number</string>
     <string name="earlier_sim">A SIM used earlier</string>
     <string name="save">Save</string>
+    <string name="app_version">This app</string>
+    <string name="check_update">Check for updates</string>
+    <string name="auto_update_label">Update automatically</string>
+    <string name="downloading">Downloading version %1$s…</string>
+    <string name="version_available">Version %1$s is available</string>
+    <string name="allow_updates">Android needs your permission once before Modem can update itself. Turn on “Allow from this source”, come back here and tap Check for updates again.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="updates_channel">App updates</string>
     <string name="channel_name">Recorded transactions</string>
 </resources>

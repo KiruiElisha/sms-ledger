@@ -1,5 +1,8 @@
 package com.smsledger.app
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -26,6 +29,7 @@ class SettingsScreen(
     private val apiKey = view.findViewById<TextView>(R.id.api_key)
     private val apiSecret = view.findViewById<TextView>(R.id.api_secret)
     private val status = view.findViewById<TextView>(R.id.status)
+    private val version = view.findViewById<TextView>(R.id.version)
 
     init {
         url.text = prefs.baseUrl
@@ -37,6 +41,11 @@ class SettingsScreen(
         view.findViewById<View>(R.id.history).setOnClickListener { readOlder() }
         view.findViewById<View>(R.id.find_senders).setOnClickListener { findSenders() }
         view.findViewById<View>(R.id.lines).setOnClickListener { setLines() }
+        view.findViewById<View>(R.id.check_update).setOnClickListener { checkForUpdate() }
+        view.findViewById<MaterialSwitch>(R.id.auto_update).apply {
+            isChecked = prefs.autoUpdate
+            setOnCheckedChangeListener { _, on -> prefs.autoUpdate = on }
+        }
         view.findViewById<MaterialSwitch>(R.id.notify).apply {
             isChecked = prefs.notify
             setOnCheckedChangeListener { _, on -> prefs.notify = on }
@@ -49,6 +58,35 @@ class SettingsScreen(
 
     fun refresh() {
         status.text = statusText()
+        version.text = listOf("Version ${Updater.installedName(ctx)}", prefs.updateProblem)
+            .filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    private fun checkForUpdate() {
+        toast("Checking…")
+        Background.run({ Updater.newer(ctx) }) { result ->
+            val release = result.getOrElse { return@run toast("Could not check: ${it.message}") }
+                ?: return@run toast("This is the newest version")
+            if (!Updater.mayInstall(ctx)) return@run askToInstall(release)
+            version.text = ctx.getString(R.string.downloading, release.name)
+            Background.run({ Updater.install(ctx, release, asked = true) }) { done ->
+                done.onFailure { prefs.updateProblem = it.message ?: "The update failed" }
+                version.postDelayed({ refresh() }, 3000)
+            }
+        }
+    }
+
+    private fun askToInstall(release: AppRelease) {
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(ctx.getString(R.string.version_available, release.name))
+            .setMessage(R.string.allow_updates)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.open_settings) { _, _ ->
+                ctx.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
+                )
+            }
+            .show()
     }
 
     private fun syncNow() {

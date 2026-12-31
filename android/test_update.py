@@ -1,0 +1,66 @@
+"""On a running emulator: install version 1, then see it replace itself with the latest release.
+
+python3 android/test_update.py quietly|button
+"""
+
+import re
+import subprocess
+import sys
+import time
+
+PKG = "com.smsledger.app"
+APK = "android/app/build/outputs/apk/release/app-release.apk"
+
+
+def adb(*args, check=True):
+	return subprocess.run(["adb", *args], check=check, capture_output=True, text=True, timeout=120).stdout
+
+
+def version():
+	found = re.search(r"versionCode=(\d+)", adb("shell", "dumpsys", "package", PKG))
+	return int(found.group(1)) if found else None
+
+
+def screenshot(name):
+	with open(f"update-{name}.png", "wb") as f:
+		subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
+
+
+def tap(*labels, swipe=False, tries=20):
+	"""Tap the first thing on screen with one of these texts, scrolling down for it if asked."""
+	for _ in range(tries):
+		adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
+		xml = adb("shell", "cat", "/sdcard/ui.xml", check=False)
+		for label in labels:
+			node = re.search(rf'text="{label}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml, re.I)
+			if node:
+				x1, y1, x2, y2 = map(int, node.groups())
+				adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+				return
+		if swipe:
+			adb("shell", "input", "swipe", "300", "900", "300", "300")
+		time.sleep(1)
+	screenshot("not-found")
+	sys.exit(f"Nothing on screen says {labels}")
+
+
+how = sys.argv[1]
+adb("install", "-g", APK)
+adb("shell", "appops", "set", PKG, "REQUEST_INSTALL_PACKAGES", "allow")
+assert version() == 1, version()
+adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+time.sleep(5)
+screenshot("before")
+if how == "button":
+	tap("Check for updates", swipe=True)
+	screenshot("checking")
+	tap("Update", "Install")
+for _ in range(60):
+	if (version() or 0) > 1:
+		break
+	time.sleep(2)
+screenshot("after")
+print(adb("logcat", "-d", "-t", "300", "PackageInstaller:*", "WM-WorkerWrapper:*", "AndroidRuntime:E", "*:S"))
+assert version() > 1, f"still version {version()}"
+adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+print("updated itself to", version())
