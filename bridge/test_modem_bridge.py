@@ -291,7 +291,11 @@ class TestSite(unittest.TestCase):
 		self.addCleanup(tmp.cleanup)
 		self.queue = b.Queue(Path(tmp.name) / "q.sqlite3")
 		self.settings = mock.Mock(
-			url="https://site.example/", token="key:secret", device_id="modem:shop", batch=50
+			url="https://site.example/",
+			token="key:secret",
+			device_id="modem:shop",
+			batch=50,
+			line="0700000001",
 		)
 		self.settings.accepts = lambda sender: sender == "MPESA"
 		self.settings.senders = [{"sender_id": "MPESA", "match_type": "Exact"}]
@@ -324,7 +328,16 @@ class TestSite(unittest.TestCase):
 		self.assertEqual(body["device_id"], "modem:shop")
 		self.assertEqual([m["sender"] for m in body["messages"]], ["MPESA"])  # the personal SMS stays here
 		self.assertEqual(body["messages"][0]["timestamp"], 1797834600000)
+		self.assertEqual(body["messages"][0]["line"], "0700000001")
 		self.assertEqual(self.queue.waiting(), 0)
+
+	def test_an_sms_whose_line_the_site_needs_stays_queued(self):
+		self.queue.add("MPESA", "TJK1 Confirmed. Ksh100.00 received", "2026-12-21T09:30:00+03:00")
+		self.queue.commit()
+		answer = {"needs_line": 1, "results": [{"id": self.queue.pending(10)[0][0], "status": "needs_line"}]}
+		with mock.patch.object(b.urllib.request, "urlopen", return_value=self.answer(answer)):
+			self.assertEqual(b.send_queued(self.settings, self.queue), 0)
+		self.assertEqual(self.queue.waiting(), 1)
 
 	def test_refused(self):
 		err = b.urllib.error.HTTPError("u", 403, "Forbidden", {}, io.BytesIO(b"no"))

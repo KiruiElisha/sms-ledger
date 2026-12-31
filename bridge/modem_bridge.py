@@ -82,6 +82,7 @@ class Settings:
 		self.token = _read_token(get("token").strip(), token_file)
 		self.device_id = get("device_id", f"modem:{socket.gethostname()}").strip()
 		self.modem = self.device_id  # how the log names this bridge
+		self.line = get("line").strip()  # the SIM's phone number, for a site with several M-PESA lines
 		# no: leave the modem alone (another program still uses it); the queue is still sent.
 		self.read_modem_local = _yes_no(get("read_modem", "yes"))
 		self.port_local = get("port").strip()
@@ -309,16 +310,20 @@ def send_queued(settings: Settings, queue: Queue) -> int:
 		body = {
 			"device_id": settings.device_id,
 			"messages": [
-				{"id": r[0], "sender": r[1], "body": r[2], "timestamp": _millis(r[3])} for r in batch
+				{"id": r[0], "sender": r[1], "body": r[2], "timestamp": _millis(r[3]), "line": settings.line}
+				for r in batch
 			],
 		}
 		queue.mark_tried([r[0] for r in batch])
 		queue.commit()
 		answer = _call(settings, INGEST_METHOD, body)
 		by_id = {str(x.get("id")): x for x in answer.get("results", []) if isinstance(x, dict)}
+		held = 0
 		for r in batch:
 			result = by_id.get(r[0])
-			if result is not None:
+			if result is not None and result.get("status") == "needs_line":
+				held += 1  # stays queued: the site can't tell which of its lines this is
+			elif result is not None:
 				queue.mark_sent(r[0], json.dumps(result)[:500])
 				sent += 1
 		queue.commit()
@@ -328,7 +333,12 @@ def send_queued(settings: Settings, queue: Queue) -> int:
 			answer.get("accepted", 0),
 			answer.get("duplicates", 0),
 		)
-		if len(rows) < settings.batch:
+		if held:
+			log.warning(
+				"%s SMS wait here: set line = <this SIM's phone number> in the settings file and restart",
+				held,
+			)
+		if held or len(rows) < settings.batch:
 			return sent
 
 
