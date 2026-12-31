@@ -77,25 +77,28 @@ screenshot("after")
 print(log())
 assert version() > 1, f"still version {version()}"
 # the new version has to open too, not only be there
-adb("logcat", "-c")
-print(adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"))
-for _ in range(20):
-	time.sleep(2)
-	if adb("shell", "pidof", PKG, check=False).strip():
-		break
-else:
+
+
+def opens(*start):
+	"""Whether the app runs within half a minute of being started this way."""
+	print(adb("shell", *start, check=False))
+	for _ in range(15):
+		if adb("shell", "pidof", PKG, check=False).strip():
+			return True
+		time.sleep(2)
+	about = [
+		x for x in adb("logcat", "-d").splitlines() if re.search(r"smsledger|FATAL|frozen|AndroidRuntime", x)
+	]
+	print("\n".join(about[-60:]))
+	return False
+
+
+from_icon = opens("monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
+if not from_icon:
 	screenshot("not-open")
-	print(adb("logcat", "-d", "-t", "250", "*:I"))
-	print(
-		adb(
-			"shell",
-			"dumpsys activity activities | grep -iE 'resumed|smsledger|focus' | head -30",
-			check=False,
-		)
-	)
-	print(
-		adb("shell", f"dumpsys package {PKG} | grep -iE 'stopped|flags|suspended|frozen' | head", check=False)
-	)
+	print("by command instead:", opens("am", "start", "-n", f"{PKG}/.MainActivity"))
 	sys.exit("the new version does not open")
+time.sleep(5)
+assert adb("shell", "pidof", PKG, check=False).strip(), "the new version does not stay open"
 screenshot("opened")
 print("updated itself to", version())
