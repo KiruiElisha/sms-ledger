@@ -23,7 +23,7 @@ def version():
 
 def log():
 	tags = ("ModemUpdate:*", "PackageInstaller*:*", "AndroidRuntime:E", "ActivityTaskManager:*")
-	return adb("logcat", "-d", "-t", "400", *tags, "*:S")
+	return adb("logcat", "-d", *tags, "*:S")
 
 
 def screenshot(name):
@@ -76,5 +76,9 @@ for _ in range(60):
 screenshot("after")
 print(log())
 assert version() > 1, f"still version {version()}"
-adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
+# the new version has to open too, not only be there
+adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+time.sleep(8)
+assert adb("shell", "pidof", PKG, check=False).strip(), "the new version does not stay open"
+screenshot("opened")
 print("updated itself to", version())
