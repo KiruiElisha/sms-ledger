@@ -16,14 +16,23 @@ android {
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
     }
 
-    // Your own key when the SMS_LEDGER_KEYSTORE* secrets are set; otherwise the sideload key in this
-    // folder, so every build can update the last one. Use your own key before sharing the APK widely.
+    // The key made by make-signing-key.sh. Never commit it: phones install whatever it signs. Without it the
+    // public sideload key is used, which is enough to try a build but is never published.
+    val keystore = System.getenv("MODEM_KEYSTORE").orEmpty()
     signingConfigs {
         create("release") {
-            storeFile = file(System.getenv("SMS_LEDGER_KEYSTORE") ?: "sideload.keystore")
-            storePassword = System.getenv("SMS_LEDGER_KEYSTORE_PASSWORD") ?: "android"
-            keyAlias = System.getenv("SMS_LEDGER_KEY_ALIAS") ?: "sideload"
-            keyPassword = System.getenv("SMS_LEDGER_KEY_PASSWORD") ?: "android"
+            if (keystore.isNotEmpty()) {
+                storeFile = file(keystore)
+                storeType = "PKCS12"
+                storePassword = System.getenv("MODEM_KEYSTORE_PASSWORD")
+                keyAlias = "modem"
+                keyPassword = System.getenv("MODEM_KEYSTORE_PASSWORD")
+            } else {
+                storeFile = file("sideload.keystore")
+                storePassword = "android"
+                keyAlias = "sideload"
+                keyPassword = "android"
+            }
         }
     }
 

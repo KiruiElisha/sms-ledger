@@ -27,12 +27,13 @@ leave this out (the two install permissions in the manifest, and `Updater`): Pla
 
 To build it yourself: open this folder in Android Studio, or run `./gradlew assembleRelease`.
 
-**Signing.** Builds are signed with `app/sideload.keystore` (password `android`), so each new APK
-installs over the last one. Before giving the app to anyone else, use your own key: add the repository
-secrets `SMS_LEDGER_KEYSTORE_BASE64` (the keystore, base64), `SMS_LEDGER_KEYSTORE_PASSWORD`,
-`SMS_LEDGER_KEY_ALIAS` and `SMS_LEDGER_KEY_PASSWORD`. Changing the key means uninstalling the old
-app once, because Android refuses an update signed with another key. So set your own key before phones rely
-on updating themselves.
+**Signing.** Run `./make-signing-key.sh` once on your own computer and add the two repository secrets it names.
+Keep its folder safe and out of this repository: whoever has the key can sign an update your phones accept, and
+without it you can't update them. Until the secrets are set, nothing is published.
+
+**Coming from 0.1.15 or older.** Those were signed with a key that is public in this repository, so Android won't
+update them to a newer one. Uninstall Modem once, install the latest release and connect it again. Your site skips
+the messages it already has.
 
 The app uses SMS permissions, which Google Play only allows for default SMS apps, so install it
 directly (side-load) rather than through Play.
