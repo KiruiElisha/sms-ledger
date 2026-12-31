@@ -35,6 +35,23 @@ BUILTIN = {
 	PARSER_BANK: bank.parse,
 }
 
+# Messages that name an amount but move no money, and what to say about them.
+INFORMATION = [
+	(re.compile(p, re.IGNORECASE), reason)
+	for p, reason in (
+		(r"\bhas\s+been\s+declined\b", "Declined: no money moved"),
+		(r"^(?:Dear\s+[^,]+,\s*)?(?:The\s+)?actual\s+balance\b", "Balance check: no money moved"),
+		(r"\bYour\s+VOOMA\s+balance\s+is\b", "Balance check: no money moved"),
+		(
+			r"\bM-Shwari\s+(?:Deposit\s+Account\s+balance|loan\s+limit)\s+is\b",
+			"Balance check: no money moved",
+		),
+		(r"\bLOAN\s+request\s+of\b.*\bbeing\s+processed\b", "Loan request: no money moved yet"),
+		(r"\byou\s+qualify\s+for\s+a\s+loan\b", "Loan offer: no money moved"),
+		(r"\bplease\s+await\s+M-?PESA\s+notification\b", "The M-PESA message for this money records it"),
+	)
+]
+
 __all__ = [
 	"IN",
 	"OUT",
@@ -43,10 +60,17 @@ __all__ = [
 	"PARSER_MPESA",
 	"TRANSACTION_TYPES",
 	"ParsedTransaction",
+	"information",
 	"message_hash",
 	"normalize_phone",
 	"parse_message",
 ]
+
+
+def information(body: str) -> str | None:
+	"""Why a message that names an amount is not a transaction, when that is known."""
+	text = normalize_text(body)
+	return next((reason for regex, reason in INFORMATION if regex.search(text)), None)
 
 
 def _apply_pattern(text: str, pattern: dict) -> ParsedTransaction | None:

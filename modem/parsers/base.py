@@ -100,6 +100,8 @@ class ParsedTransaction:
 	related_reference: str | None = None  # e.g. original code of a reversal
 	account_hint: str | None = None  # masked own account from bank alerts ("****4521")
 	notice: str | None = None  # why this message moves no money in this account (it is only a notice)
+	card: str | None = None  # masked card number, when a card was used
+	attention: str | None = None  # why a person has to record this one (amount is 0 then)
 
 	def as_dict(self) -> dict:
 		d = asdict(self)

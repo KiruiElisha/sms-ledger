@@ -77,6 +77,50 @@ ACCOUNT_RE = re.compile(
 	F,
 )
 
+MASKED = r"[\dXx]+\*+\d{3,}"
+AMOUNT = r"(?P<amount>[\d,]+(?:\.\d{1,2})?)"
+WHEN = r"(?P<date>\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4})\s+(?P<time>\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)"
+COST_RE = re.compile(r"\bcost\s+" + CUR + NUM, F)
+
+# KCB's own wording for money leaving an account:
+#   "MBN... Completed. Your SEND TO M-PESA request of KES 400.00 from 128****001 to 254****002 - JANE at ..."
+#   "KES 2,000.00 SEND TO KCB from 128****001 to - ACME LTD 135****002 on ..."
+#   "Successful! KES 925.00 paid from 128****001 to eCITIZEN for ABC on ..."
+SEND_RES = [
+	re.compile(
+		rf"^(?P<ref>[A-Z0-9]{{8,24}})\s+Completed\.\s*Your\s+SEND\s+TO\s+(?P<via>[\w\-]+)\s+request\s+of\s+{CUR}{AMOUNT}"
+		rf"\s+from\s+(?P<own>{MASKED})\s+to\s+(?P<to>.+?)\s+at\s+{WHEN}\s+has\s+been\s+processed\s+successfully",
+		F,
+	),
+	re.compile(
+		rf"^(?:(?P<ref>[A-Z0-9]{{8,24}})\s+)?{CUR}{AMOUNT}\s+SEND\s+TO\s+(?P<via>[\w\-]+)\s+from\s+(?P<own>{MASKED})"
+		rf"\s+to\s+(?P<to>.+?)\s+on\s+{WHEN}",
+		F,
+	),
+	re.compile(
+		rf"^Successful!\s*{CUR}{AMOUNT}\s+paid\s+from\s+(?P<own>{MASKED})"
+		rf"\s+to\s+(?P<to>.+?)\s+(?:for\s+\S+\s+)?on\s+{WHEN}",
+		F,
+	),
+]
+# "KES 419.00 paid on KCB card 4180***0001 at SHOP on 08/12/2026 10:00am. Bal KES 2,547.42."
+# The clock is 24-hour with am/pm stuck on the end ("15:00pm").
+CARD_PAID_RE = re.compile(
+	r"^(?P<currency>[A-Z]{3})\s?"
+	+ AMOUNT
+	+ r"\s+(?:paid|transaction\s+made)\s+on\s+\w+\s+card\s+(?P<card>[\dXx*]+)"
+	r"\s+at\s+(?P<shop>.+?)\s+on\s+(?P<date>\d{1,2}/\d{1,2}/\d{4})\s+(?P<time>\d{1,2}:\d{2})\s*(?:[ap]m)?\s*[.,]",
+	F,
+)
+CARD_REVERSED_RE = re.compile(
+	r"\bcard\s+(?P<card>[\dXx*]+)\s+transaction\s+(?P<currency>[A-Z]{3})\s?"
+	+ AMOUNT
+	+ r"\s+at\s+(?P<shop>.+?)"
+	r"\s+on\s+(?P<date>\d{1,2}/\d{1,2}/\d{4})\s+(?P<time>\d{1,2}:\d{2})\s*(?:[ap]m)?\s+has\s+been\s+reversed",
+	F,
+)
+DECLINED_RE = re.compile(r"\bhas\s+been\s+declined\b", F)
+
 DATE_PATTERNS = [
 	# 20/10/2025 at 3:15 PM | 20-10-2025 15:15 | 2025-10-20 15:15:00
 	re.compile(
@@ -137,6 +181,12 @@ def parse(
 	body: str, transaction_type_credit: str = BANK_CREDIT, transaction_type_debit: str = BANK_DEBIT
 ) -> ParsedTransaction | None:
 	text = normalize_text(body)
+	if DECLINED_RE.search(text):
+		return None
+	if known := _card(text, transaction_type_credit, transaction_type_debit) or _send(
+		text, transaction_type_debit
+	):
+		return known
 	if not AMOUNT_RE.search(text):
 		return None
 
@@ -177,6 +227,66 @@ def parse(
 		transaction_datetime=_datetime(text),
 		account_hint=acct_m.group(1) if acct_m else None,
 		notice=_notice(text),
+	)
+
+
+def _send(text: str, transaction_type: str) -> ParsedTransaction | None:
+	m = next((m for regex in SEND_RES if (m := regex.search(text))), None)
+	if not m:
+		return None
+	found = m.groupdict()
+	name, number = _name_and_masked_number(found["to"])
+	reference, related = _references(text)
+	cost = COST_RE.search(text)
+	# KCB to KCB can be another account of yours: the bank and the account number tell
+	bank = detect_bank("KCB") if (found.get("via") or "").upper() == "KCB" else detect_bank(name)
+	return ParsedTransaction(
+		direction=OUT,
+		transaction_type=transaction_type,
+		amount=parse_amount(found["amount"]),
+		reference=found.get("ref") or (reference if reference != related else None),
+		related_reference=related,
+		charges=parse_amount(cost.group(1)) or 0.0 if cost else 0.0,
+		counterparty=name,
+		counterparty_account=number,
+		counterparty_bank=bank,
+		transaction_datetime=parse_datetime(m.group("date"), m.group("time")),
+		account_hint=m.group("own"),
+	)
+
+
+def _name_and_masked_number(text: str) -> tuple[str | None, str | None]:
+	""" "254****002 - JANE", "- ACME LTD 135****002", "135****002" or "eCITIZEN"."""
+	number = re.search(MASKED, text)
+	name = re.sub(MASKED, "", text).strip(" -")
+	return (clean_name(name) if name else None), (number.group(0) if number else None)
+
+
+def _card(text: str, credit: str, debit: str) -> ParsedTransaction | None:
+	paid = CARD_PAID_RE.search(text)
+	m = paid or CARD_REVERSED_RE.search(text)
+	if not m:
+		return None
+	currency = m.group("currency").upper()
+	shop = m.group("shop")
+	bal_m = BALANCE_RE.search(text)
+	attention = None
+	if currency not in ("KES", "KSH"):
+		what = "paid at" if paid else "returned by"
+		attention = (
+			f"{currency} {m.group('amount')} {what} {shop} by card. The message doesn't give the amount in "
+			"shillings: record it from your bank statement"
+		)
+	return ParsedTransaction(
+		direction=OUT if paid else IN,
+		transaction_type=debit if paid else credit,
+		amount=0.0 if attention else parse_amount(m.group("amount")),
+		balance=parse_amount(bal_m.group(1)) if bal_m else None,
+		counterparty=None if re.fullmatch(r"\+?[\d\s]+", shop) else clean_name(shop),
+		transaction_datetime=parse_datetime(m.group("date"), m.group("time")),
+		account_hint=m.group("card"),
+		card=m.group("card"),
+		attention=attention,
 	)
 
 

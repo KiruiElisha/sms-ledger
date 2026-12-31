@@ -16,7 +16,7 @@ from frappe.model.workflow import get_workflow_name
 from frappe.utils import add_days, cint, date_diff, flt, get_datetime, getdate, now_datetime
 
 from modem import bank, deliveries, payments, site
-from modem.parsers import IN, OUT, normalize_phone, parse_message
+from modem.parsers import IN, OUT, information, normalize_phone, parse_message
 from modem.parsers.base import (
 	AIRTIME,
 	DEPOSIT,
@@ -191,8 +191,10 @@ def parse_into(txn, source) -> bool:
 	]
 	parsed = parse_message(txn.message, source.parser, patterns)
 	if not parsed or not parsed.amount:
-		txn.status = "Unparsed" if _looks_financial(txn.message) else "Ignored"
-		txn.error = _("No transaction found in this message")
+		reason = None if parsed else information(txn.message)
+		needs_you = (parsed and parsed.attention) or (_looks_financial(txn.message) and not reason)
+		txn.status = "Unparsed" if needs_you else "Ignored"
+		txn.error = (parsed and parsed.attention) or _(reason or "No transaction found in this message")
 		return False
 
 	if (
@@ -200,6 +202,13 @@ def parse_into(txn, source) -> bool:
 		and parsed.account_hint
 		and not _same_account(source.account_mask, parsed.account_hint)
 	):
+		if parsed.card:
+			# money did move: say which account the card belongs to, rather than losing it or guessing
+			txn.status = "Unparsed"
+			txn.error = _(
+				"Card {0} is not linked to an account. Add its last digits to Account Number on the Modem Source it is charged to"
+			).format(parsed.card)
+			return False
 		txn.status = "Ignored"
 		txn.error = _("Message is for account {0}, not {1}").format(parsed.account_hint, source.account_mask)
 		return False
@@ -258,6 +267,12 @@ def _tail_digits(value: str) -> str:
 
 
 def _same_account(mask: str, hint: str) -> bool:
+	"""`mask` may list several numbers, such as an account and the card charged to it: "405, 6176"."""
+	numbers = [n for n in re.split(r"[,;\n]", mask or "") if n.strip()]
+	return not numbers or any(_same_number(n, hint) for n in numbers)
+
+
+def _same_number(mask: str, hint: str) -> bool:
 	a, b = _tail_digits(mask), _tail_digits(hint)
 	if not a or not b:
 		return True  # nothing comparable: don't reject
@@ -509,6 +524,7 @@ def get_sources():
 				{
 					"name": doc.name,
 					"account": doc.account,
+					"parser": doc.parser,
 					"account_mask": doc.account_mask,
 					"names": sorted(names),
 					"senders": [{"sender_id": s.sender_id, "match_type": s.match_type} for s in doc.senders],

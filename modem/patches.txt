@@ -5,3 +5,4 @@ modem.patches.import_from_sms_ledger
 modem.patches.post_fuliza_messages
 modem.patches.keep_posting_to_accounts
 modem.patches.page_has_its_own_address
+modem.patches.set_aside_information_messages

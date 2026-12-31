@@ -8,7 +8,7 @@ or inside a bench:  bench --site <site> run-tests --module modem.tests.test_pars
 import unittest
 from datetime import datetime
 
-from modem.parsers import PARSER_BANK, PARSER_MPESA, message_hash, normalize_phone, parse_message
+from modem.parsers import PARSER_BANK, PARSER_MPESA, information, message_hash, normalize_phone, parse_message
 
 
 def mp(body):
@@ -248,6 +248,105 @@ class TestBankAlerts(unittest.TestCase):
 	def test_no_money(self):
 		self.assertIsNone(
 			parse_message("Dear customer, your KCB loan limit is now available. Dial *522#", PARSER_BANK)
+		)
+
+
+class TestKcbPayments(unittest.TestCase):
+	def test_send_to_mpesa_request(self):
+		t = parse_message(
+			"MBNAB1CD2EF3GH4I Completed. Your SEND TO M-PESA request of KES 1,500.00 from 128****001 to 254****002 - "
+			"JANE WAMBUI at 2026-09-08 12:20:10 PM has been processed successfully. Transaction cost KES 15.00 Incl. "
+			"Tax Amount KES 1.50. M-PESA REF: UI8EX1ABCD. Pata extra cash with a flexible Mobile Loan.",
+			PARSER_BANK,
+		)
+		self.assertEqual((t.direction, t.amount, t.charges), ("Out", 1500.0, 15.0))
+		self.assertEqual((t.reference, t.related_reference), ("MBNAB1CD2EF3GH4I", "UI8EX1ABCD"))
+		self.assertEqual((t.counterparty, t.counterparty_account), ("JANE WAMBUI", "254****002"))
+		self.assertEqual(t.account_hint, "128****001")
+		self.assertEqual(t.transaction_datetime, datetime(2026, 9, 8, 12, 20, 10))
+
+	def test_send_between_kcb_accounts_names_the_other_account(self):
+		for to, name in (("135****002", None), ("- ACME LTD 135****002", "ACME LTD")):
+			t = parse_message(
+				f"KES 4,000.00 SEND TO KCB from 128****001 to {to} on 2026-12-07 01:47:25 PM. Cost KES 30.00 incl. Tax.",
+				PARSER_BANK,
+			)
+			self.assertEqual((t.direction, t.amount, t.charges, t.reference), ("Out", 4000.0, 30.0, None))
+			self.assertEqual((t.counterparty, t.counterparty_account), (name, "135****002"))
+			self.assertEqual((t.account_hint, t.counterparty_bank), ("128****001", "KCB Bank"))
+
+	def test_bill_paid_from_the_app(self):
+		t = parse_message(
+			"Successful! KES 925.00 paid from 128****001 to eCITIZEN COLLECTIONS KES for ABCDEFGH on 10/09/2026 16:03:53 "
+			"via KCB mobile. Transaction Reference MBNAB1CD2EF3GH4J.",
+			PARSER_BANK,
+		)
+		self.assertEqual((t.direction, t.amount), ("Out", 925.0))
+		self.assertEqual((t.counterparty, t.reference), ("eCITIZEN COLLECTIONS KES", "MBNAB1CD2EF3GH4J"))
+
+	def test_card_payment_in_shillings(self):
+		for text in (
+			"KES 419.00 paid on KCB card 4180***0001 at CORNER SHOP on 08/12/2026 15:00pm. Bal KES 2,547.42. For enquiries call 0711",
+			"KES 419.00 transaction made on KCB card 4180***0001 at CORNER SHOP on 08/12/2026 15:00pm, Avail balance KES 2,547.42 Enquiries call 0711",
+		):
+			t = parse_message(text, PARSER_BANK)
+			self.assertEqual((t.direction, t.amount, t.balance), ("Out", 419.0, 2547.42))
+			self.assertEqual(
+				(t.counterparty, t.card, t.account_hint), ("CORNER SHOP", "4180***0001", "4180***0001")
+			)
+			self.assertEqual(t.transaction_datetime, datetime(2026, 12, 8, 15, 0))
+
+	def test_card_payment_in_dollars_never_guesses_the_shillings(self):
+		t = parse_message(
+			"USD 23.20 paid on KCB card 4180***0001 at A WEBSITE on 21/12/2026 15:00pm. Bal KES 171.21. For enquiries call 0711",
+			PARSER_BANK,
+		)
+		self.assertEqual(t.amount, 0)
+		self.assertIn("USD 23.20 paid at A WEBSITE", t.attention)
+
+	def test_card_payment_returned(self):
+		t = parse_message(
+			"Your KCB credit card 4180***0001 transaction KES 50.00 at A SHOP on 08/05/2026 10:00am has been reversed.",
+			PARSER_BANK,
+		)
+		self.assertEqual((t.direction, t.amount, t.counterparty), ("In", 50.0, "A SHOP"))
+
+	def test_messages_that_move_no_money_say_why(self):
+		for parser, text, why in (
+			(
+				PARSER_BANK,
+				"The actual balance for account 128****001 KCB bank is KES 48.20 and available balance is KES 48.20.",
+				"Balance",
+			),
+			(
+				PARSER_BANK,
+				"USD 33.18 transaction made on KCB card 4180***0001 at A SHOP on 07/11/2026 15:33pm has been declined. "
+				"Reason - Insufficient funds.Bal KESKES 0.00. Queries call 0711.",
+				"Declined",
+			),
+			(
+				PARSER_BANK,
+				"MBNAB1CD2EF3GH4K Completed. Your MOBI LOAN request of KES 300.00 to 128****001 at 2026-12-21 09:25:13 AM "
+				"has been submitted and is now being processed.",
+				"Loan request",
+			),
+			(
+				PARSER_BANK,
+				"Dear JANE, you qualify for a loan of KES 2800.00. To borrow, dial *522#",
+				"Loan offer",
+			),
+			(
+				PARSER_MPESA,
+				"UJAIG9QNYY Confirmed . Your M-Shwari Deposit Account balance is Ksh89.03 .Transaction cost Ksh 0.00.",
+				"Balance",
+			),
+		):
+			self.assertIsNone(parse_message(text, parser), text)
+			self.assertIn(why, information(text) or "")
+
+	def test_a_transfer_that_also_states_the_balance_is_not_a_balance_check(self):
+		self.assertIsNone(
+			information("Dear JANE, you have successfully transferred KES 5. Available balance of KES 9.00")
 		)
 
 
